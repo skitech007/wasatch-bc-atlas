@@ -29,10 +29,11 @@ function renderDayDetail(b) {
   document.querySelectorAll('#summary .sb-col').forEach(c => c.classList.toggle('sel', +c.dataset.i === i));
   if (!d) { $('day-detail').textContent = ''; return; }
   const type = precipType(d), v = d.snow ?? 0;
-  const what = type === 'none' ? 'No snow' : type === 'rain' && v < 0.5 ? `Rain, ${in2(d.water)}" water` : `${v < 0.5 ? 'Trace' : Math.round(v) + '"'} ${type === 'snow' ? 'snow' : PTYPE_NAME[type].toLowerCase()}`;
-  const lr = likelyRange(d.ens, d.snow);
+  const lr = likelyRange(d), mixRange = type === 'mix' && lr && lr[1] >= 0.5;
+  const what = type === 'none' ? 'No snow' : type === 'rain' && v < 0.5 ? `Rain, ${in2(d.water)}" water`
+    : mixRange ? `<b>${rangeText(d)}</b> snow, rain mixed in` : `${v < 0.5 ? 'Trace' : Math.round(v) + '"'} ${type === 'snow' ? 'snow' : PTYPE_NAME[type].toLowerCase()}`;
   const parts = [`<b>${i === 0 ? 'Today' : `${dow(d.date)} ${dom(d.date)}`}</b>`, what];
-  if (lr && lr[1] >= 0.5) parts.push(`likely <b>${rangeText(d.ens, d.snow)}</b>`);
+  if (lr && lr[1] >= 0.5 && !mixRange) parts.push(`likely <b>${rangeText(d)}</b>`);
   if (d.ens) parts.push(`<span class="${d.ens.pPowder >= 40 ? 'pow' : ''}">${Math.round(d.ens.pPowder)}% chance of ${POWDER_IN}"+</span>`);
   $('day-detail').innerHTML = parts.map(t => `<span class="nw">${t}</span>`).join(' · ');
 }
@@ -49,8 +50,8 @@ function renderPeriods(b) {
   const row = (label, unit, f, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><th scope="row">${label}${unit ? ` <small>${unit}</small>` : ''}</th>${ps.map((p, i) => `<td${d0(i)}>${f(p)}</td>`).join('')}</tr>`;
   const snow = p => {
     const type = precipType(p), rain = type === 'rain' && (p.water || 0) >= 0.01;
-    const hi = likelyRange(p.ens, p.snow)?.[1] ?? p.snow ?? 0, cls = rain ? 'rain' : snowClass(p);
-    const txt = rain ? 'Rain' : hi >= 0.5 ? rangeText(p.ens, p.snow) : (p.snow || 0) > 0.05 ? 'T' : '0';
+    const hi = likelyRange(p)?.[1] ?? p.snow ?? 0, cls = rain ? 'rain' : snowClass(p);
+    const txt = rain ? 'Rain' : hi >= 0.5 ? rangeText(p) : (p.snow || 0) > 0.05 ? 'T' : '0';
     return `<div class="dn-snow"><span class="${hi >= 0.5 || rain ? 'c-' + cls : 'zero'}" title="${PTYPE_NAME[type]}">${txt}</span><i class="t-${cls}" style="height:${rain ? 0 : Math.min(100, 100 * (p.snow || 0) / max)}%"></i></div>`;
   };
   const days = [];
@@ -256,10 +257,14 @@ function methodHtml() {
       <span id="method-temp-note"></span> In hours when a model has precipitation its correction also gets a storm-hour adjustment (<span id="method-wet">–</span>): the sensor reads closer to the models while it snows than on clear nights, and those are the hours that decide rain or snow. The corrected temperature feeds the rain/snow split and the snow ratio. The sensor sits at ${ft(R.snotel.ft)} ft, so this assumes each model's miss is the same at ${pf}.${alta ? ' The <a href="scorecard.html">scorecard</a> tracks whether it helps.' : ''}</li>
     <li><b>Wind.</b> <span id="method-wind">${alta ? "No SNOTEL near Alta measures wind, so the nightly scorecard worker saves Hidden Peak's readings and learns the correction from them."
       : "Not corrected: SNOTELs don't measure wind, and the Hidden Peak correction is learned against Alta's forecast only. Wind here is the plain model blend, which reads light for ridgetops."}</span></li>
-    <li><b>Rain or snow.</b> From the temperature at ${pf}: all snow at 32°F or colder, all rain at 37.4°F or warmer, a straight line between (Jennings et al. 2018). The bars and blocks are blue when at least 85% of the water falls as snow, green when at most 15% does, purple in between, and orange for any 6"+ day.</li>
-    <li><b>Snow ratio.</b> Kuchera method: 12:1 at about 29°F, heavier above, lighter below, from the warmer of the ${pf} and 700 mb temperatures.</li>
+    ${R.id === 'palisades' ? `<li><b>Rain or snow.</b> From the temperature at ${pf}: all snow at 32°F or colder, all rain at 37.4°F or warmer, a straight line between (Jennings et al. 2018). The bars and blocks are blue when at least 85% of the water falls as snow, green when at most 15% does, purple in between, and orange for any 6"+ day.</li>
+    <li><b>Snow ratio.</b> Kuchera method: 12:1 at about 29°F, heavier above, lighter below, from the warmer of the ${pf} and 700 mb temperatures. (The Utah resorts use Alta's measured ratios instead; there's no matching record here yet.)</li>`
+    : `<li><b>Snow per inch of water.</b> Measured at Alta, not a formula: the NWS co-op station at Alta Guard (8,710 ft) records new snow and water every day at 6 pm, and the Atwater SNOTEL next to it records the temperature hour by hour. Over every day with 0.20"+ of water since October 2022 (<span id="method-ratio-days">–</span> days), the snow per inch of water by the temperature while it fell:
+      <div class="scroll-x"><table class="ftable"><thead><tr><th>°F</th><th>Snow per inch of water</th></tr></thead><tbody id="method-ratio"></tbody></table></div>
+      Rain counts as no snow, so this covers rain or snow and how dense the snow is in one step; in between the table the ratio runs in a straight line. The water is matched to the ${st} at ${ft(R.snotel.ft)} ft, so the temperature is taken at that height too (${pf} plus <span id="method-ratio-offset">–</span>°F). The formula used before (Kuchera) gave 60% more snow than Alta measured when the last two winters were replayed; this gives 7% less (<code>tools/backtest_snow.mjs</code>).</li>
+    <li><b>Rain mix.</b> The bars and blocks are blue when at least 85% of the water falls as snow (all snow at 32°F or colder, all rain at 37.4°F or warmer, a straight line between, Jennings et al. 2018), green when at most 15% does, purple in between, and orange for any 6"+ day. A purple day shows its likely range rather than one number.</li>`}
     <li><b>Days ${ENSEMBLE_FROM_DAY}–15.</b> A single model run is mostly noise that far out, and its correction grows with lead time, so one run's extreme storm could triple into a day the other runs don't support. From day ${ENSEMBLE_FROM_DAY} the snow and water are the average of all 82 ensemble runs (corrected as below, using day 7's correction past day 7) rather than the four-model blend. The model table still shows each model's own run.</li>
-    <li><b>Odds and ranges.</b> The same steps run on all 82 runs of the ECMWF (51) and GFS (31) ensembles, each corrected with its parent model's factor (the GFS ensemble keeps one grid throughout, so its factor is held at the day-4 value). "Likely range" takes how spread out the middle half of those runs is and centres it on the blend; chance figures are the share of runs that hit the mark.</li>
+    <li><b>Odds and ranges.</b> The same steps run on all 82 runs of the ECMWF (51) and GFS (31) ensembles, each corrected with its parent model's factor (the GFS ensemble keeps one grid throughout, so its factor is held at the day-4 value). "Likely range" takes how spread out the middle half of those runs is and centres it on the blend, then widens it for temperature: the forecast is run ${TEMP_SPREAD_F}°F warmer and colder (the middle half of how far off the corrected temperature was in storm hours at Atwater over the last two winters). Cold storms barely move; storms near freezing can swing from mostly rain to all snow. Chance figures are the share of runs that hit the mark.</li>
     <li><b>Everything else</b> (temperature, feels like, humidity, wind, cloud, freezing level) is the weighted blend of the four models. Snow level comes from the NWS forecast grid (${esc(R.nws)}) and runs out after about 7 days.</li>
   </ol>
   <p>Sources: Open-Meteo forecast, ensemble and previous-runs APIs (NOAA, ECMWF, Environment Canada models) · NWS api.weather.gov (snow level, forecast snow, alerts, forecast discussion) · NRCS SNOTEL ${esc(R.snotel.triplet.split(':')[0])} ${esc(R.snotel.name)} · base and peak heights and opening day: ${R.id === 'palisades' ? 'the resort\'s mountain statistics page and ABC7 News' : 'Ski Utah'}. The forecast numbers never come from OpenSnow or the resort; the cams are the resort's own.</p>`;
@@ -273,6 +278,11 @@ function renderMethod(b, data) {
   $('method-factors').innerHTML = MODELS.map(m => `<tr><th><i class="key" style="background:${m.color}"></i>${m.name}</th>
     ${leads.map(n => `<td title="${c.totals[m.id][n].forecast}&quot; forecast vs ${c.totals[m.id][n].observed}&quot; measured over ${c.totals[m.id][n].days} days · blend weight ${Math.round(100 * c.blend_weights[m.id][n])}%">×${c.factors[m.id][n].toFixed(2)}</td>`).join('')}</tr>`).join('');
   $('method-seasons').textContent = c.seasons.map(s => s.slice(0, 4) + '–' + s.slice(16, 18)).join(' and ');
+  if (c.snow_ratio && $('method-ratio')) {
+    $('method-ratio').innerHTML = c.snow_ratio.knots.map(([t, r]) => `<tr><td>${Math.round(t)}</td><td>${r.toFixed(1)}</td></tr>`).join('');
+    $('method-ratio-days').textContent = c.snow_ratio.days.reduce((a, n) => a + n, 0);
+    $('method-ratio-offset').textContent = c.snow_ratio.offset_f.toFixed(1);
+  }
   const pct = v => v == null ? '–' : `${v >= 1 ? '+' : '−'}${Math.abs(Math.round((v - 1) * 100))}%`;
   if (c.direction_multipliers) {
     $('method-direction').innerHTML = MODELS.map(m => `<tr><th><i class="key" style="background:${m.color}"></i>${m.name}</th>

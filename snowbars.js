@@ -13,20 +13,25 @@ const PTYPE_NAME = { snow: 'Snow', mix: 'Snow/rain mix', rain: 'Rain', none: 'Dr
 const snowClass = d => (d.snow ?? 0) >= POWDER_IN - 0.5 ? 'pow' : precipType(d);
 const snowLabel = v => v == null ? '' : v >= 0.5 ? Math.round(v) + '"' : v > 0.05 ? 'T' : '';
 
-// Likely range: the ensembles' middle half, scaled so it sits around the blend. The blend sets
-// the amount, the ensembles say how sure we are.
-function likelyRange(ens, blend) {
-  if (!ens || blend == null) return null;
-  return [Math.max(0, blend - (ens.p50 - ens.p25)), blend + (ens.p75 - ens.p50)];
+// Likely range around the blend (which sets the amount), for a day or 12-hour period. Two
+// uncertainties, combined as independent: how much water, from the ensembles' middle half; and,
+// near freezing, rain or snow, from the same forecast run TEMP_SPREAD_F warmer and colder
+// (snowWarm, snowCold). Cold storms barely move with a degree or two; marginal ones swing a lot.
+function likelyRange({ ens, snow, snowWarm, snowCold }) {
+  if (snow == null || (!ens && snowWarm == null)) return null;
+  const lo = snowWarm == null ? snow : Math.min(snowWarm, snowCold), hi = snowWarm == null ? snow : Math.max(snowWarm, snowCold);
+  const down = Math.hypot(ens ? ens.p50 - ens.p25 : 0, Math.max(0, snow - lo));
+  const up = Math.hypot(ens ? ens.p75 - ens.p50 : 0, Math.max(0, hi - snow));
+  return [Math.max(0, snow - down), snow + up];
 }
-function rangeText(ens, blend) {
-  const r = likelyRange(ens, blend);
+function rangeText(d) {
+  const r = likelyRange(d);
   if (r) {
     const lo = Math.round(r[0]), hi = Math.round(r[1]);
     if (hi <= 0) return '0"';
     return lo === hi ? `${lo}"` : `${lo}–${hi}"`;
   }
-  return blend == null ? '–' : `${Math.round(blend)}"`;
+  return d.snow == null ? '–' : `${Math.round(d.snow)}"`;
 }
 
 // The bars under snowStrip()'s block headers, one column a day with a big one-letter day label
@@ -38,11 +43,13 @@ function snowBars(days, { max, marks = [5, 10], todayFirst = true, tipAttr = 'ti
   const top = max ?? Math.max(4, ...days.map(d => d.snow || 0));
   return `<div class="sb" style="--n:${days.length}">${days.map((d, i) => {
     const v = d.snow || 0, cls = snowClass(d), type = precipType(d);
-    const lr = likelyRange(d.ens, d.snow);
+    const lr = likelyRange(d);
     const tip = `${dow(d.date)} ${dom(d.date)}: ${v.toFixed(1)}" ${type === 'none' ? '' : PTYPE_NAME[type].toLowerCase()}`
-      + (lr && lr[1] >= 0.5 ? ` · likely ${rangeText(d.ens, d.snow)}` : '')
+      + (lr && lr[1] >= 0.5 ? ` · likely ${rangeText(d)}` : '')
       + (d.ens ? ` · ${Math.round(d.ens.pPowder)}% chance of ${POWDER_IN}"+` : '');
-    const label = type === 'rain' && v < 0.5 ? '<small>rain</small>' : snowLabel(v).replace('"', '');
+    // A rain/snow mix day shows its likely range, not one number: a degree either way swings it
+    const label = type === 'rain' && v < 0.5 ? '<small>rain</small>'
+      : type === 'mix' && lr && Math.round(lr[1]) > Math.round(lr[0]) ? rangeText(d).replace('"', '') : snowLabel(v).replace('"', '');
     return `<div class="sb-col${todayFirst && i === 0 ? ' today' : ''}${marks.includes(i) ? ' wk' : ''}" data-i="${i}" ${tipAttr}="${tip.replace(/"/g, '&quot;')}">
       <div class="sb-area"><i class="t-${cls}" style="height:${type === 'none' ? 0 : Math.max(4, Math.min(100, 100 * v / top))}%">${label === '' ? '' : `<span class="sb-v">${label}</span>`}</i></div>
       <span class="sb-d${/Sat|Sun/.test(dow(d.date)) ? ' we' : ''}">${dow(d.date)[0]}<b>${dom(d.date)}</b></span>

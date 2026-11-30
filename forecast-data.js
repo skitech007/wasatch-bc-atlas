@@ -11,6 +11,12 @@ const DAYS = 15;
 const POWDER_IN = 6;
 // From this day on, snow and water are the average of all ensemble runs (see build())
 const ENSEMBLE_FROM_DAY = 5;
+// How far off the corrected temperature typically is while it falls: tools/backtest_snow.mjs found
+// the blend 2.1°F off on average in 1,506 wet hours at Atwater (winters 2024-25 and 2025-26, and
+// Nov 2026, 1 day ahead). The middle half of normal errors spans ±0.85 of that average miss, so
+// ±1.8°F. Near freezing that decides rain or snow, so the likely range also runs the forecast this
+// much warmer and colder.
+const TEMP_SPREAD_F = 1.8;
 
 const MODELS = [
   { id: 'ncep_nbm_conus', name: 'NBM', long: 'NOAA National Blend of Models', color: 'var(--s1)' },
@@ -172,7 +178,8 @@ async function getForecast(query) {
 // fresh fetch can take 20 s or fail.
 async function fetchAll(force, resortId = 'alta', onSaved) {
   const r = await resortById(resortId);
-  const cacheKey = `${r.id}-forecast-v5`;
+  // v6: the calibration gained the measured snow ratio; older saved copies would mix methods
+  const cacheKey = `${r.id}-forecast-v6`;
   if (!force) {
     let c = null;
     try { c = JSON.parse(localStorage.getItem(cacheKey)); } catch { /* storage unavailable: fetch fresh */ }
@@ -242,6 +249,8 @@ function build({ data }) {
   const nowIdx = Math.max(0, det.time.indexOf(nowKey));
   const windFactor = data.corrections?.wind?.active ? data.corrections.wind : null;
   const roll = data.corrections?.temperature?.bias || null;
+  // Measured snow-to-water ratios (Utah resorts; Palisades Tahoe has none yet and keeps Kuchera)
+  const table = calib?.snow_ratio || null;
 
   // Storm direction per calendar day: speed-weighted mean 700 mb wind across the models that
   // have it (NBM doesn't), the same daily measure the calibration used
@@ -272,11 +281,13 @@ function build({ data }) {
       };
       x.tempF = x.tempRaw == null ? null : x.tempRaw + bias;
       if (x.app != null) x.app += bias;
-      x.res = SNOW.hour(x, factorAt(calib, m.id, lead) * directionAt(calib, m.id, sector));
+      x.k = factorAt(calib, m.id, lead) * directionAt(calib, m.id, sector);
+      x.res = SNOW.hour(x, x.k, table);
       per[m.id] = x;
     }
     const pick = f => Object.fromEntries(MODELS.map(m => [m.id, f(per[m.id])]));
-    let snow = SNOW.blend(pick(x => x.res?.snow), weights);
+    const detSnow = SNOW.blend(pick(x => x.res?.snow), weights);
+    let snow = detSnow;
     let water = SNOW.blend(pick(x => x.res?.water), weights);
     const wet = Object.fromEntries(MODELS.map(m => [m.id, per[m.id].res && per[m.id].res.water > 0.002 ? per[m.id].res.slr : null]));
     const frac = SNOW.blend(pick(x => x.res?.frac), weights);
@@ -293,11 +304,17 @@ function build({ data }) {
         if (ei == null || mb.p[ei] == null || mb.t[ei] == null) continue;
         const ml = Math.min(lead, mb.ens.maxLead);
         const r = SNOW.hour({ water: mb.p[ei], tempF: mb.t[ei] + tempBiasAt(calib, roll, mb.ens.parent, ml, t, mb.p[ei] >= 0.01) },
-          factorAt(calib, mb.ens.parent, ml) * directionAt(calib, mb.ens.parent, sector));
+          factorAt(calib, mb.ens.parent, ml) * directionAt(calib, mb.ens.parent, sector), table);
         s += r.snow; w += r.water;
       }
       snow = s / members.length; water = w / members.length;
     }
+
+    // The same hour run TEMP_SPREAD_F warmer and colder, as a share of the blend's snow, applied to
+    // the snow shown (the ensemble average from day 5)
+    const shifted = dT => SNOW.blend(pick(x => x.res ? SNOW.hour({ ...x, tempF: x.tempF + dT }, x.k, table).snow : null), weights);
+    const kWarm = detSnow > 0.001 ? shifted(TEMP_SPREAD_F) / detSnow : 1;
+    const kCold = detSnow > 0.001 ? shifted(-TEMP_SPREAD_F) / detSnow : 1;
 
     // Ensemble chance of 0.01"+ in the 3 hours centred on this one
     let chance = null;
@@ -314,6 +331,7 @@ function build({ data }) {
     const wsRaw = SNOW.blend(pick(x => x.ws), weights), wgRaw = SNOW.blend(pick(x => x.wg), weights);
     return {
       t, lead, sector, per, snow, water, frac,
+      snowWarm: snow == null ? null : snow * kWarm, snowCold: snow == null ? null : snow * kCold,
       slr: snow > 0.02 ? SNOW.blend(wet, weights) : null,
       tempF: SNOW.blend(pick(x => x.tempF), weights),
       tempRaw: SNOW.blend(pick(x => x.tempRaw), weights),
@@ -351,7 +369,7 @@ function build({ data }) {
         if (w == null || tf == null) return;
         const ml = Math.min(lead, mb.ens.maxLead);
         const s = SNOW.hour({ water: w, tempF: tf + tempBiasAt(calib, roll, mb.ens.parent, ml, t, w >= 0.01) },
-          factorAt(calib, mb.ens.parent, ml) * directionAt(calib, mb.ens.parent, flowSector(flowDeg[dateOf(t)]))).snow;
+          factorAt(calib, mb.ens.parent, ml) * directionAt(calib, mb.ens.parent, flowSector(flowDeg[dateOf(t)])), table).snow;
         memberDay[j][day] = (memberDay[j][day] || 0) + s;
         memberPeriod[j][per] = (memberPeriod[j][per] || 0) + s;
         memberPeriodWater[j][per] = (memberPeriodWater[j][per] || 0) + w;
@@ -388,6 +406,7 @@ function build({ data }) {
     days.push({
       cum: runs.length >= 10 ? { p10: SNOW.quantile(runs, 0.1), p90: SNOW.quantile(runs, 0.9) } : null,
       date, snow: covered(h => h.snow) ? sum(h => h.snow) : null, water: covered(h => h.water) ? sum(h => h.water) : null,
+      snowWarm: covered(h => h.snowWarm) ? sum(h => h.snowWarm) : null, snowCold: covered(h => h.snowCold) ? sum(h => h.snowCold) : null,
       frac: wetFrac(hs),
       byModel, rawWater, sector: flowSector(flowDeg[date]),
       nws: covered(h => h.nwsSnow) && hs.filter(h => h.nwsSnow != null).length >= 18 ? sum(h => h.nwsSnow) : null,
@@ -407,6 +426,7 @@ function build({ data }) {
     const isDay = pk.endsWith('D');
     const temps = vals(h => h.tempF), apps = vals(h => h.app);
     const snow = vals(h => h.snow).reduce((a, b) => a + b, 0);
+    const snowWarm = vals(h => h.snowWarm).reduce((a, b) => a + b, 0), snowCold = vals(h => h.snowCold).reduce((a, b) => a + b, 0);
     const water = vals(h => h.water).reduce((a, b) => a + b, 0);
     let chance = null;
     if (members.length) {
@@ -418,7 +438,7 @@ function build({ data }) {
       key: pk, date: pk.slice(0, 10), isDay,
       tempF: temps.length ? (isDay ? Math.max(...temps) : Math.min(...temps)) : null,
       app: apps.length ? (isDay ? Math.max(...apps) : Math.min(...apps)) : null,
-      snow, water, frac: wetFrac(hs), chance,
+      snow, water, snowWarm, snowCold, frac: wetFrac(hs), chance,
       slr: slrHours.length ? slrHours.reduce((s, h) => s + h.slr * h.snow, 0) / slrHours.reduce((s, h) => s + h.snow, 0) : null,
       snowLevel: mean(h => h.snowLevel), fz: mean(h => h.fz),
       rh: mean(h => h.rh), ws: mean(h => h.ws), wd: SNOW.blendDirection(Object.fromEntries(hs.map((h, i) => [i, h.wd])), Object.fromEntries(hs.map((h, i) => [i, h.ws || 0.1]))),
@@ -435,6 +455,6 @@ function build({ data }) {
 
 // When imported as a module (the worker), these become globals as they already are in the browser
 Object.assign(globalThis, {
-  POINT, ATWATER, loadResorts, resortById, TZ, DAYS, POWDER_IN, ENSEMBLE_FROM_DAY, MODELS, ENSEMBLES, HOURLY_VARS, leadOf, tempBiasAt, rollingTempBias, mstOf, flowSector,
+  POINT, ATWATER, loadResorts, resortById, TZ, DAYS, POWDER_IN, ENSEMBLE_FROM_DAY, TEMP_SPREAD_F, MODELS, ENSEMBLES, HOURLY_VARS, leadOf, tempBiasAt, rollingTempBias, mstOf, flowSector,
   localKey, dateOf, hourOf, addDays, dow, dom, skiDay, getJSON, omQuery, getForecast, fetchAll, build,
 });
