@@ -190,6 +190,62 @@ code { background: var(--surface-3); padding: 1px 5px; border-radius: 4px; font-
 html.lb-open, html.lb-open body { overflow: hidden; }
 @keyframes lb-in { from { opacity: 0; } }
 
+/* how old each cam picture is */
+.cam-age { position: absolute; top: 8px; left: 8px; padding: 2px 8px; border-radius: var(--r-pill); background: rgba(0, 0, 0, 0.62); color: #fff; font-size: 11px; font-weight: 750; font-variant-numeric: tabular-nums; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.cam-age::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: var(--ok); vertical-align: 1px; }
+.cam-age.old::before { background: var(--warn); }
+.lb-bar .cam-age { position: static; font-size: var(--fs-xs); }
+
+/* winter storm alert: NWS amount next to Atlas for the alert's hours */
+#storm { display: grid; gap: var(--sp-3); }
+#storm[hidden] { display: none; }
+.storm { --sc: #ffb067; position: relative; overflow: hidden; padding: var(--sp-4); border-radius: var(--r-lg); border: 1px solid color-mix(in srgb, var(--sc) 55%, transparent);
+  background: radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--sc) 26%, transparent), transparent 60%), linear-gradient(160deg, color-mix(in srgb, var(--sc) 12%, var(--surface-2)), var(--surface-2)); box-shadow: var(--shadow); }
+.storm.warning { --sc: #ff6b5e; }
+.storm.advisory { --sc: #9085e9; }
+.storm-head { display: flex; align-items: center; gap: var(--sp-3); }
+.storm-head > svg { flex: 0 0 34px; width: 34px; height: 34px; padding: 7px; border-radius: 12px; color: var(--sc); background: color-mix(in srgb, var(--sc) 18%, transparent); }
+.storm-head b { display: block; font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 800; letter-spacing: -0.01em; }
+.storm-head span { color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
+.storm-vs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--sp-2); margin-top: var(--sp-3); }
+.storm-vs:empty { display: none; }
+.storm-vs div { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: rgba(0, 0, 0, 0.22); }
+.storm-vs b { display: block; font-family: var(--font-display); font-size: 34px; font-weight: 800; line-height: 1.05; letter-spacing: -0.02em; color: var(--sc); font-variant-numeric: tabular-nums; }
+.storm-vs .atlas b { color: var(--c-snow); }
+.storm-vs span { color: var(--muted); font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+.storm details { margin-top: var(--sp-3); font-size: var(--fs-sm); }
+.storm summary { cursor: pointer; color: var(--muted); font-weight: 650; }
+.storm details p { margin: var(--sp-2) 0 var(--sp-1); white-space: pre-line; line-height: 1.45; }
+.storm details small { color: var(--muted); }
+
+/* now: big numbers, then smaller ones, then status pills */
+.now-big, .now-small { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2); }
+.now-big div, .now-small div { min-width: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--surface-3); }
+.now-big b { display: block; font-family: var(--font-display); font-size: 26px; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.now-big div:first-child b { color: var(--c-snow); }
+.now-small { margin-top: var(--sp-2); }
+.now-small div { background: transparent; border: 1px solid var(--line); }
+.now-small b { display: block; font-size: var(--fs-md); font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.now-big span, .now-small span { display: block; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.now-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--sp-3); }
+.pill.ok { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+@media (max-width: 380px) { .now-big b { font-size: 22px; } .now-big div, .now-small div { padding: var(--sp-2); } }
+
+/* beyond 7 days: NOAA's odds of warmer/colder and wetter/drier than normal */
+.ol-row { display: grid; grid-template-columns: minmax(84px, 0.9fr) 1fr 1fr; gap: var(--sp-2); align-items: stretch; }
+.ol-row + .ol-row { margin-top: var(--sp-2); }
+.ol-when { display: flex; flex-direction: column; justify-content: center; }
+.ol-when b { font-size: var(--fs-md); font-weight: 750; white-space: nowrap; }
+.ol-when span, .ol-cell span { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+.ol-cell { display: grid; grid-template-columns: 20px 1fr; grid-template-rows: auto auto; column-gap: 6px; align-items: center; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--surface-3); }
+.ol-cell svg { grid-row: span 2; width: 20px; height: 20px; color: var(--muted); }
+.ol-cell b { font-size: var(--fs-md); font-weight: 750; }
+.ol-cell.wet { background: color-mix(in srgb, var(--c-snow) 22%, var(--surface-3)); } .ol-cell.wet svg, .ol-cell.wet b { color: #8cc2ff; }
+.ol-cell.dry { background: color-mix(in srgb, #c98500 22%, var(--surface-3)); } .ol-cell.dry svg, .ol-cell.dry b { color: #f2b632; }
+.ol-cell.warm { background: color-mix(in srgb, #d95926 22%, var(--surface-3)); } .ol-cell.warm svg, .ol-cell.warm b { color: #ff9c6e; }
+.ol-cell.cold { background: color-mix(in srgb, #3fb6d9 20%, var(--surface-3)); } .ol-cell.cold svg, .ol-cell.cold b { color: #7fd6f0; }
+.ol-cell.ec b { color: var(--muted); }
+
 /* resort name with its small link icons (UDOT Cottonwoods on Instagram for Alta) */
 .title-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .title-row h1 { min-width: 0; }
@@ -208,3 +264,11 @@ html.lb-open, html.lb-open body { overflow: hidden; }
   #alerts .alert { --gut: var(--sp-3); }
   .card { padding: var(--sp-3); }
 }
+:root[data-theme="glare"] .storm-vs div { background: rgba(255, 255, 255, 0.7); }
+:root[data-theme="glare"] .ol-cell.wet svg, :root[data-theme="glare"] .ol-cell.wet b { color: #0054c2; }
+:root[data-theme="glare"] .ol-cell.dry svg, :root[data-theme="glare"] .ol-cell.dry b { color: #8a5a00; }
+:root[data-theme="glare"] .ol-cell.warm svg, :root[data-theme="glare"] .ol-cell.warm b { color: #b33a00; }
+:root[data-theme="glare"] .ol-cell.cold svg, :root[data-theme="glare"] .ol-cell.cold b { color: #00708f; }
+:root[data-theme="glare"] .storm { --sc: #a84f00; }
+:root[data-theme="glare"] .storm.warning { --sc: #b3140a; }
+:root[data-theme="glare"] .storm.advisory { --sc: #5b4fc9; }

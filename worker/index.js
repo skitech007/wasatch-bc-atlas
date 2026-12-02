@@ -15,6 +15,7 @@
 import '../snow.js';
 import '../forecast-data.js';
 import calib from '../data/alta_calibration.json';
+import resortsCfg from '../data/resorts.json';
 
 const { MODELS, ENSEMBLES, POINT, ATWATER, TZ, HOURLY_VARS, omQuery, getJSON, getForecast, build, rollingTempBias, localKey, dateOf, addDays } = globalThis;
 const LEADS = [1, 2, 3, 4, 5, 6, 7];
@@ -35,6 +36,10 @@ export default {
     if (url.pathname === '/api/avalanche') return avalancheCached(request, env, url.searchParams.get('asOf'));
     if (url.pathname === '/api/uphill') return uphillCached(request);
     if (url.pathname === '/api/corrections') return json((await env.SCORE.get('corrections', 'json')) || {}, 1800);
+    const resort = RESORTS[url.searchParams.get('r') || 'alta'];
+    if (url.pathname === '/api/report') return edgeCached(request, '/api/report', 900, altaReport);
+    if (url.pathname === '/api/outlook' && resort) return edgeCached(request, `/api/outlook?r=${resort.id}`, 3 * 3600, () => outlook(resort));
+    if (url.pathname === '/api/camtimes' && resort) return edgeCached(request, `/api/camtimes?r=${resort.id}`, 60, () => camTimes(resort));
     if (url.pathname === '/api/run' && request.method === 'POST') {
       if (!env.RUN_KEY || request.headers.get('x-run-key') !== env.RUN_KEY) return new Response('Forbidden', { status: 403 });
       return json(await nightly(env));
@@ -307,6 +312,109 @@ async function scorecard(env) {
   };
 }
 const pick = d => d ? { water: d.water, snow: d.snow, hi: d.hi, lo: d.lo, reconstructed: d.reconstructed } : null;
+
+// ---------- resort extras: Alta's own report, NOAA's week-2 outlook, cam picture times ----------
+const RESORTS = Object.fromEntries(resortsCfg.resorts.map(r => [r.id, r]));
+const UA = { 'User-Agent': 'wasatch-bc-atlas (https://wasatch-bc-atlas.mattsanford.workers.dev)' };
+
+// Saves each answer in Cloudflare's cache for maxAge seconds; failures aren't cached
+async function edgeCached(request, path, maxAge, make) {
+  const cache = caches.default;
+  const key = new Request(new URL(path, request.url));
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  let body;
+  try { body = await make(); } catch (e) { return json({ error: String(e.message || e) }); }
+  const res = json(body, maxAge);
+  await cache.put(key, res.clone());
+  return res;
+}
+
+// Alta's snow report, from the data alta.com/weather builds its page from (window.Alta): snow in the
+// last 12 and 24 h, storm total, base depth and season total, the temperatures and wind at report
+// time (base 8,560 ft, mid 9,662 ft, top of Collins 10,443 ft), Alta's road status, lifts and runs
+// open, and its daily snow history (new snow and water per day)
+const ALTA_WEATHER = 'https://www.alta.com/weather';
+async function altaReport() {
+  const r = await fetch(ALTA_WEATHER, { headers: UA });
+  if (!r.ok) throw new Error(`${r.status} from alta.com`);
+  const html = await r.text();
+  const i = html.indexOf('window.Alta =');
+  if (i < 0) throw new Error('No report on alta.com/weather');
+  const s = html.indexOf('{', i);
+  const A = JSON.parse(html.slice(s, html.indexOf('</script>', s)).trim().replace(/;$/, ''));
+  const c = A.conditions || {};
+  const num = v => v == null || v === '' || isNaN(+v) ? null : +v;
+  const road = (A.alerts || []).find(a => a.type === 'road-status' || /road/i.test(a.name || ''));
+  return {
+    at: c.dated_at || null,                       // Alta's local time, e.g. 2026-12-02 15:00:00
+    last12: num(c.last12), last24: num(c.last24), storm: num(c.storm_total), base: num(c.base_depth), season: num(c.year_to_date),
+    temp: { base: num(c.base_temp), mid: num(c.mid_temp), top: num(c.top_temp) },
+    wind: { dir: num(c.wind_direction), mph: num(c.wind_speed) },
+    sky: c.sky_cover || null,
+    road: road ? { status: road.status || null, message: road.message ? String(road.message).replace(/<[^>]+>/g, '') : null } : null,
+    lifts: A.operations?.lifts || null, runs: A.operations?.runs || null,
+    history: (A.weather?.snowfall?.history || []).slice(-15).map(h => ({ date: h.reported_at, snow: num(h.new_snow), water: num(h.new_water) })),
+    url: ALTA_WEATHER,
+  };
+}
+
+// NOAA Climate Prediction Center 6-10 and 8-14 day outlooks at the resort: the favoured category
+// (Above, Below or Normal) and its probability, for temperature and precipitation, plus any CPC
+// hazard (heavy snow, heavy precipitation, cold) covering the point. Read from NOAA's map services.
+const CPC = 'https://mapservices.weather.noaa.gov/vector/rest/services';
+async function outlook(r) {
+  const at = layer => `${CPC}/${layer}/query?geometry=${r.point.lon},${r.point.lat}&geometryType=esriGeometryPoint&inSR=4326`
+    + '&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false&f=json';
+  const q = async layer => {
+    const res = await fetch(at(layer), { headers: UA });
+    if (!res.ok) throw new Error(`${res.status} from NOAA CPC`);
+    const d = await res.json();
+    if (d.error) throw new Error(`NOAA CPC: ${d.error.message}`);
+    return (d.features || []).map(f => f.attributes);
+  };
+  const day = ms => ms == null ? null : new Date(ms).toISOString().slice(0, 10);
+  // No polygon over the point means CPC calls it equal chances (EC); the dates then come from the other variable
+  const one = feats => {
+    const a = feats.sort((x, y) => (y.prob || 0) - (x.prob || 0))[0];
+    return a ? { cat: a.cat, prob: a.prob, start: day(a.start_date), end: day(a.end_date), issued: day(a.fcst_date) } : { cat: 'EC', prob: null };
+  };
+  const pair = (t, p) => {
+    const temp = one(t), precip = one(p), dates = temp.start ? temp : precip;
+    for (const x of [temp, precip]) if (!x.start) Object.assign(x, { start: dates.start || null, end: dates.end || null, issued: dates.issued || null });
+    return { temp, precip };
+  };
+  const [t610, p610, t814, p814, hz37t, hz37p, hz814t, hz814p] = await Promise.all([
+    q('outlooks/cpc_6_10_day_outlk/MapServer/0'), q('outlooks/cpc_6_10_day_outlk/MapServer/1'),
+    q('outlooks/cpc_8_14_day_outlk/MapServer/0'), q('outlooks/cpc_8_14_day_outlk/MapServer/1'),
+    ...[1, 4, 3, 6].map(l => q(`hazards/cpc_weather_hazards/MapServer/${l}`).catch(() => [])),
+  ]);
+  const hazards = [...hz37t, ...hz37p, ...hz814t, ...hz814p]
+    .map(h => ({ label: h.label, start: day(h.start_date), end: day(h.end_date) })).filter(h => h.label)
+    .sort((a, b) => (a.start || '').localeCompare(b.start || ''));
+  return {
+    d610: pair(t610, p610),
+    d814: pair(t814, p814),
+    hazards,
+  };
+}
+
+// When each cam picture was taken, from its Last-Modified header (the pictures themselves come
+// straight from the cam hosts). A time ahead of the clock is a host with a wrong clock: dropped.
+async function camTimes(r) {
+  const imgs = r.cams?.images || [];
+  const now = Date.now();
+  const times = await Promise.all(imgs.map(async v => {
+    try {
+      // One byte is enough for the headers (HDRelay answers HEAD with an error)
+      const res = await fetch(v.src, { headers: { ...UA, Range: 'bytes=0-0' } });
+      res.body?.cancel();
+      const t = Date.parse(res.headers.get('last-modified') || '');
+      return res.ok && t && t <= now + 120e3 ? new Date(t).toISOString() : null;
+    } catch { return null; }
+  }));
+  return { times, checked: new Date(now).toISOString() };
+}
 
 // ---------- avalanche ----------
 // UAC Salt Lake zone danger from avalanche.org's public API (today's rating, travel advice, and the

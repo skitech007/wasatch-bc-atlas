@@ -19,7 +19,8 @@ const chanceBg = c => c == null || c < 5 ? '' : `background: color-mix(in oklab,
 // its amount, likely range and odds under the chart
 let pickedDay = 0;
 function renderSummary(b, data) {
-  $('summary').innerHTML = snowStrip(b.days, { last: snotelDaily(data.snotel).at(-1) ?? null });
+  const last = report?.last24 != null ? { gain: Math.round(report.last24) } : snotelDaily(data.snotel).at(-1) ?? null;
+  $('summary').innerHTML = snowStrip(b.days, { last });
   $('legend').innerHTML = snowLegend();
   fitStrips();
   renderDayDetail(b);
@@ -220,7 +221,7 @@ function renderObserved(data) {
 
 const NWS_OFFICE = { SLC: 'Salt Lake City', REV: 'Reno' };
 function renderNws(data) {
-  const al = data.alerts?.features || [];
+  const al = (data.alerts?.features || []).filter(f => !SNOW_ALERT.test(f.properties.event));
   const until = t => t ? ` <span class="muted">until ${new Date(t).toLocaleString('en-US', { timeZone: R.tz, weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>` : '';
   $('alerts').innerHTML = al.map(({ properties: a }) => `<details class="alert"><summary><b>${esc(a.event)}</b>${until(a.ends || a.expires)}</summary>${a.description ? `<p>${esc(a.description)}</p>` : ''}<small>${esc(a.senderName || 'NWS')}</small></details>`).join('');
   const afd = data.afd?.productText;
@@ -230,6 +231,123 @@ function renderNws(data) {
   const issued = new Date(data.afd.issuanceTime).toLocaleString('en-US', { timeZone: R.tz, weekday: 'short', hour: 'numeric', minute: '2-digit' });
   $('afd').innerHTML = `${m ? `<p class="afd-lead"><b>${m[1] === 'KEY MESSAGES' ? 'Key messages' : 'Synopsis'}</b> <span class="muted">· NWS ${NWS_OFFICE[R.nws.split('/')[0]] || R.nws.split('/')[0]}, ${issued}</span></p><pre>${esc(m[2].trim())}</pre>` : ''}
     <details><summary>Full forecast discussion</summary><pre>${esc(afd)}</pre></details>`;
+}
+
+// ---------- storm alert, now, beyond 7 days ----------
+const SNOW_ALERT = /winter storm|winter weather|blizzard|heavy snow|snow squall|lake effect/i;
+const when = t => new Date(t).toLocaleString('en-US', { timeZone: R.tz, weekday: 'short', hour: 'numeric' });
+const inch = v => v == null ? '–' : `${Math.round(v)}"`;
+const deg = v => v == null ? '–' : `${Math.round(v)}°`;
+const round100 = v => ft(Math.round(v / 100) * 100);
+
+// The snow amount in an NWS alert's text: the first "8 to 16 inches" in a sentence about snow, or,
+// when a sentence names the resort's area (resorts.json nwsArea), the amount it gives that area
+// ("locally higher amounts in excess of 20 inches for the Upper Cottonwoods")
+const AMT = /(?:(\d+(?:\.\d+)?) (?:to|and|-) (\d+(?:\.\d+)?)|(in excess of|over|more than|up to|around|near) (\d+(?:\.\d+)?)) (inch(?:es)?|feet|foot)\b/gi;
+function nwsAmount(text, area) {
+  const t = String(text || '').replace(/\s+/g, ' ');
+  let general = null;
+  for (const sen of t.split(/(?<=\.)\s|\s?\*\s/)) {
+    if (!/snow|accumulation/i.test(sen)) continue;
+    const found = [...sen.matchAll(AMT)].map(m => {
+      const k = /^f/i.test(m[5]) ? 12 : 1, w = (m[3] || '').toLowerCase();
+      return m[1] ? { at: m.index, lo: +m[1] * k, hi: +m[2] * k }
+        : { at: m.index, lo: /up to/.test(w) ? null : +m[4] * k, hi: /excess|over|more/.test(w) ? null : +m[4] * k };
+    });
+    if (!found.length) continue;
+    general ||= found[0];
+    const ai = area ? sen.toLowerCase().indexOf(area.toLowerCase()) : -1;
+    if (ai >= 0) return found.filter(x => x.at < ai).at(-1) || found.find(x => x.at > ai);
+  }
+  return general;
+}
+const amountText = a => !a ? null : a.hi == null ? `${a.lo}"+` : a.lo == null ? `≤${a.hi}"` : a.lo === a.hi ? `${a.lo}"` : `${a.lo}–${a.hi}"`;
+
+// Atlas snow over the alert's hours (from now, if it has started); hour keys hold the hour before them
+function atlasBetween(b, start, end) {
+  const from = localKey(new Date(Math.max(Date.now(), Date.parse(start))), R.tz), to = localKey(new Date(end), R.tz);
+  const hs = b.allHours.filter(h => h.t > from && h.t <= to);
+  return hs.length ? hs.reduce((s, h) => s + (h.snow || 0), 0) : null;
+}
+
+function renderStorm(b, data) {
+  const al = (data.alerts?.features || []).map(f => f.properties).filter(a => SNOW_ALERT.test(a.event));
+  $('storm').hidden = !al.length;
+  $('storm').innerHTML = al.map(a => {
+    const start = a.onset || a.effective, end = a.ends || a.expires;
+    const sev = /warning/i.test(a.event) ? 'warning' : /watch/i.test(a.event) ? 'watch' : 'advisory';
+    const nws = amountText(nwsAmount(a.description, R.nwsArea)), atlas = atlasBetween(b, start, end);
+    return `<section class="storm ${sev}">
+      <div class="storm-head">${ICON.wx.snow}<div><b>${esc(a.event)}</b><span>${when(start)} – ${when(end)}</span></div></div>
+      <div class="storm-vs">
+        ${nws ? `<div><b>${nws}</b><span>NWS</span></div>` : ''}
+        ${atlas != null ? `<div class="atlas"><b>${inch(atlas)}</b><span>Atlas</span></div>` : ''}
+      </div>
+      ${a.description ? `<details><summary>Full alert</summary><p>${esc(a.description.replace(/([^\n])\n(?!\n)/g, '$1 '))}</p><small>${esc(a.senderName || 'NWS')}</small></details>` : ''}
+    </section>`;
+  }).join('');
+}
+
+// Now: Alta's own report when it's in (snow, base, season, mid and top temperatures, wind, road,
+// lifts); elsewhere the resort's SNOTEL and the forecast's current hour. Snow level: NWS, this hour.
+let report = null, lastShown = null;
+function renderNow(b, data) {
+  const h = b.allHours.find(x => x.t === b.nowKey) || b.hours[0];
+  const big = [], small = [], chips = [];
+  let src = '';
+  if (report) {
+    big.push([inch(report.last24), '24 h'], [inch(report.storm), 'Storm'], [inch(report.base), 'Base'], [inch(report.season), 'Season']);
+    if (report.temp.mid != null) small.push([deg(report.temp.mid), 'Mid']);
+    if (report.temp.top != null) small.push([deg(report.temp.top), 'Top']);
+    if (report.wind.mph != null) small.push([`${SNOW.compass(report.wind.dir)} ${Math.round(report.wind.mph)}`, 'Wind mph']);
+    const st = report.road?.status;
+    if (st) chips.push(`<span class="pill ${/^open$/i.test(st) ? 'ok' : 'warn'}">Road ${esc(st.toLowerCase())}</span>`);
+    if (report.lifts?.total) chips.push(`<span class="pill">Lifts ${report.lifts.open}/${report.lifts.total}</span>`);
+    if (report.runs?.total) chips.push(`<span class="pill">Runs ${report.runs.open}/${report.runs.total}</span>`);
+    src = report.at ? `${R.name} ${new Date(report.at.replace(' ', 'T') + 'Z').toLocaleTimeString('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' })}` : R.name;
+  } else {
+    const last = snotelDaily(data.snotel).at(-1);
+    if (last) big.push([inch(last.gain), '24 h'], [inch(last.depth), 'Depth']);
+    if (h) big.push([deg(h.tempF), 'Temp'], [h.ws == null ? '–' : `${SNOW.compass(h.wd)} ${Math.round(h.ws)}`, 'Wind mph']);
+    src = R.snotel?.name ? `${R.snotel.name} SNOTEL` : '';
+  }
+  if (h?.snowLevel != null) small.push([`${round100(h.snowLevel)}′`, 'Snow lvl']);
+  $('s-now').hidden = !big.length;
+  $('now-when').textContent = src;
+  const tile = ([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`;
+  $('now').innerHTML = `<div class="now-big">${big.map(tile).join('')}</div>`
+    + (small.length ? `<div class="now-small">${small.map(tile).join('')}</div>` : '')
+    + (chips.length ? `<div class="now-chips">${chips.join('')}</div>` : '');
+}
+
+// Beyond 7 days: NOAA CPC's 6-10 and 8-14 day odds at the resort, and any CPC hazard over it
+const OUTLOOK_T = { Above: ['Warmer', 'warm'], Below: ['Colder', 'cold'], Normal: ['Normal', ''], EC: ['Even odds', 'ec'] };
+const OUTLOOK_P = { Above: ['Wetter', 'wet'], Below: ['Drier', 'dry'], Normal: ['Normal', ''], EC: ['Even odds', 'ec'] };
+const mdy = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const span = (a, z) => !a ? '' : a.slice(0, 7) === z.slice(0, 7) ? `${mdy(a)}–${dom(z)}` : `${mdy(a)} – ${mdy(z)}`;
+function renderOutlook(o) {
+  const rows = [['6–10 days', o.d610], ['8–14 days', o.d814]].filter(([, x]) => x?.temp || x?.precip);
+  if (!rows.length) { $('s-outlook').hidden = true; return; }
+  const cell = (x, map, icon) => {
+    const [name, cls] = map[x?.cat] || map.EC;
+    return `<div class="ol-cell ${cls}">${ICON[icon]}<b>${name}</b>${x?.prob ? `<span>${Math.round(x.prob)}%</span>` : ''}</div>`;
+  };
+  $('outlook').innerHTML = rows.map(([lbl, x]) => {
+    const d = x.temp?.start ? x.temp : x.precip;
+    return `<div class="ol-row"><div class="ol-when"><b>${span(d.start, d.end)}</b><span>${lbl}</span></div>${cell(x.temp, OUTLOOK_T, 'thermo')}${cell(x.precip, OUTLOOK_P, 'drop')}</div>`;
+  }).join('') + (o.hazards?.length ? `<div class="now-chips">${o.hazards.map(z => `<span class="pill warn">${esc(z.label)}${z.start ? ` · ${span(z.start, z.end)}` : ''}</span>`).join('')}</div>` : '');
+  $('s-outlook').hidden = false;
+}
+
+// Extras from the worker: Alta's report (Alta only) and the NOAA outlook. Each draws on its own;
+// one that fails leaves its card hidden.
+function loadExtras() {
+  if (R.id === 'alta') getJSON('api/report').then(r => {
+    if (r.error) return;
+    report = r;
+    if (lastShown) { renderNow(lastShown.b, lastShown.data); renderSummary(lastShown.b, lastShown.data); }
+  }).catch(() => {});
+  getJSON(`api/outlook?r=${R.id}`).then(o => { if (!o.error) renderOutlook(o); }).catch(() => {});
 }
 
 // ---------- resort header, opening day, cams ----------
@@ -261,8 +379,31 @@ function renderCams() {
   $('cams').innerHTML = pics || yt
     ? `<div class="cam-grid">${pics}${yt}</div>`
     : `<a class="cam-link" href="${esc(c.page)}" target="_blank" rel="noopener"><span><b>${esc(R.name)} cams</b></span>${ICON.external}</a>`;
+  if (!$('t-cams').hidden) loadCamTimes();
+}
+// How old each picture is, from the cam host's Last-Modified (api/camtimes); none when unknown
+let camTimes = null;
+function camAge(i) {
+  const t = camTimes?.[i]; if (!t) return null;
+  const m = Math.max(0, Math.round((Date.now() - Date.parse(t)) / 60e3));
+  return { text: m < 1 ? 'Now' : m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`, old: m > 60 };
+}
+function paintCamAges() {
+  document.querySelectorAll('#cams .cam.pic').forEach(b => {
+    const a = camAge(+b.dataset.cam);
+    let el = b.querySelector('.cam-age');
+    if (!a) { el?.remove(); return; }
+    if (!el) { el = document.createElement('span'); el.className = 'cam-age'; b.appendChild(el); }
+    el.textContent = a.text; el.classList.toggle('old', a.old);
+  });
+}
+async function loadCamTimes() {
+  if (!R.cams.images?.length) return;
+  try { const r = await getJSON(`api/camtimes?r=${R.id}`); if (r.error) return; camTimes = r.times; } catch { return; }
+  paintCamAges();
 }
 function refreshCams() {
+  loadCamTimes();
   document.querySelectorAll('#cams .cam.pic').forEach(b => {
     const v = R.cams.images[+b.dataset.cam], img = b.querySelector('img'), next = camSrc(v.src);
     if (img.src !== next) { b.classList.remove('down'); img.src = next; }
@@ -277,13 +418,15 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && !$
 const lightbox = document.createElement('div');
 lightbox.className = 'lightbox'; lightbox.hidden = true;
 lightbox.setAttribute('role', 'dialog'); lightbox.setAttribute('aria-modal', 'true');
-lightbox.innerHTML = `<img alt=""><div class="lb-bar"><b></b><button class="icon-btn" aria-label="Close">${ICON.close}</button></div>`;
+lightbox.innerHTML = `<img alt=""><div class="lb-bar"><b></b><span class="cam-age"></span><button class="icon-btn" aria-label="Close">${ICON.close}</button></div>`;
 document.body.appendChild(lightbox);
 function openCam(i) {
   const n = R.cams.images.length; i = (i + n) % n;
   const v = R.cams.images[i], img = lightbox.querySelector('img');
   img.dataset.cam = i; img.src = camSrc(v.src); img.alt = v.name;
   lightbox.querySelector('b').textContent = v.name;
+  const a = camAge(i), ae = lightbox.querySelector('.cam-age');
+  ae.textContent = a?.text || ''; ae.hidden = !a; ae.classList.toggle('old', !!a?.old);
   lightbox.hidden = false; document.documentElement.classList.add('lb-open');
 }
 function closeCam() { lightbox.hidden = true; document.documentElement.classList.remove('lb-open'); }
@@ -340,9 +483,11 @@ async function load(force) {
   $('status').textContent = 'Loading…';
   $('refresh').classList.add('spin');
   try {
-    if (!R) { R = await resortById(RESORT_ID); renderHeader(); }
+    if (!R) { R = await resortById(RESORT_ID); renderHeader(); loadExtras(); }
     const show = res => {
       const b = build(res);
+      lastShown = { b, data: res.data };
+      renderStorm(b, res.data); renderNow(b, res.data);
       renderSummary(b, res.data); renderPeriods(b); renderHourly(b); renderModels(b);
       renderObserved(res.data); renderNws(res.data);
       const errs = Object.entries(res.errors);

@@ -34,6 +34,13 @@
 
   <main class="page-main">
     <div class="tab-panel" id="t-snow" role="tabpanel">
+      <div id="storm" hidden></div>
+
+      <section class="card now-card" id="s-now" hidden>
+        <div class="card-head"><h2>Now</h2><span class="muted" id="now-when"></span></div>
+        <div id="now"></div>
+      </section>
+
       <section class="card" id="s-summary">
         <div class="card-head"><h2>Next 15 days</h2><span id="opening"></span></div>
         <div id="summary" class="summary"><div class="skeleton sk-block"></div></div>
@@ -44,6 +51,11 @@
       <section class="card" id="s-periods">
         <div class="card-head"><h2>Day &amp; night</h2></div>
         <div id="periods"><div class="skeleton sk-block"></div></div>
+      </section>
+
+      <section class="card" id="s-outlook" hidden>
+        <div class="card-head"><h2>Beyond 7 days</h2><span class="muted">NOAA</span></div>
+        <div id="outlook"></div>
       </section>
     </div>
 
