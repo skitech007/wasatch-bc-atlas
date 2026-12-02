@@ -376,6 +376,63 @@ function obsChart(hours, width) {
 }
 $('obs').addEventListener('click', ev => { const b = ev.target.closest('.ob'); if (b) toggleObs(b); });
 
+// Weather video (Alta): the newest of the channel's uploads as a still frame that starts YouTube's
+// player when tapped, with the previous days under it
+let videos = null;
+function renderVideo(v, i = 0) {
+  videos = v;
+  const list = v.videos || [];
+  $('s-video').hidden = !list.length;
+  if (!list.length) return;
+  const x = list[i], name = new RegExp(`,?\\s*(?:meteorologist\\s+)?${v.name}\\s*$`, 'i');
+  const ago = h => h < 1 ? 'Just now' : h < 24 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} d ago`;
+  const day = p => new Date(p).toLocaleDateString('en-US', { timeZone: R.tz, month: 'short', day: 'numeric' });
+  $('video-src').textContent = v.name; $('video-src').href = v.url;
+  $('video').innerHTML = `<button class="cam vid" data-yt="${esc(x.id)}" aria-label="Play ${esc(x.title)}">
+      <img src="https://i.ytimg.com/vi/${esc(x.id)}/hqdefault.jpg" alt="" loading="lazy">
+      <span class="cam-play" aria-hidden="true">${ICON.play}</span></button>
+    <div class="vid-meta"><b>${esc(x.title.replace(name, ''))}</b><span>${ago((Date.now() - Date.parse(x.published)) / 3600e3)}</span></div>
+    ${list.length > 1 ? `<div class="segmented vid-days" role="tablist">${list.map((y, k) => `<button role="tab" data-vi="${k}" aria-selected="${k === i}">${k === 0 ? 'Latest' : day(y.published)}</button>`).join('')}</div>` : ''}`;
+}
+$('video').addEventListener('click', ev => { const b = ev.target.closest('[data-vi]'); if (b && videos) renderVideo(videos, +b.dataset.vi); });
+
+// Trail map (Alta): fits the panel's height and swipes sideways; the button or a double tap zooms
+const MAP_ZOOMS = [1, 1.8, 2.8];
+let mapZoom = 0;
+function openMap() {
+  const img = $('tm-img');
+  if (!img.src) { img.src = R.trailMap.img; img.onload = () => { setMapZoom(0); }; }
+  else setMapZoom(mapZoom);
+}
+function setMapZoom(z, at) {
+  const box = $('tm-scroll'), img = $('tm-img');
+  if (!box.clientHeight) return;
+  const r = box.getBoundingClientRect();
+  const fx = at ? (at.x - r.left + box.scrollLeft) / Math.max(1, img.offsetWidth) : (box.scrollLeft + box.clientWidth / 2) / Math.max(1, img.offsetWidth);
+  const fy = at ? (at.y - r.top + box.scrollTop) / Math.max(1, img.offsetHeight) : (box.scrollTop + box.clientHeight / 2) / Math.max(1, img.offsetHeight);
+  const first = !img.style.height;
+  mapZoom = z;
+  img.style.height = `${Math.round(box.clientHeight * MAP_ZOOMS[z])}px`;
+  const w = img.offsetWidth, hgt = img.offsetHeight;
+  box.scrollLeft = (first ? 0.5 : fx) * w - (at ? at.x - r.left : box.clientWidth / 2);
+  box.scrollTop = (first ? 0.5 : fy) * hgt - (at ? at.y - r.top : box.clientHeight / 2);
+  const last = z === MAP_ZOOMS.length - 1;
+  $('tm-zoom').innerHTML = last ? ICON.zoomOut : ICON.zoomIn;
+  $('tm-zoom').setAttribute('aria-label', last ? 'Zoom out' : 'Zoom in');
+}
+$('tm-zoom').addEventListener('click', () => setMapZoom((mapZoom + 1) % MAP_ZOOMS.length));
+{
+  let lastTap = 0, down = null;
+  $('tm-scroll').addEventListener('pointerdown', ev => { down = { x: ev.clientX, y: ev.clientY }; });
+  $('tm-scroll').addEventListener('pointerup', ev => {
+    if (!down || Math.hypot(ev.clientX - down.x, ev.clientY - down.y) > 10) { lastTap = 0; return; }   // a swipe, not a tap
+    const now = Date.now();
+    if (now - lastTap < 300) { setMapZoom((mapZoom + 1) % MAP_ZOOMS.length, { x: ev.clientX, y: ev.clientY }); lastTap = 0; }
+    else lastTap = now;
+  });
+}
+window.addEventListener('resize', () => { if (!$('t-map').hidden && $('tm-img').src) setMapZoom(mapZoom); });
+
 // Beyond 7 days: NOAA CPC's 6-10 and 8-14 day odds at the resort, and any CPC hazard over it
 const OUTLOOK_T = { Above: ['Warmer', 'warm'], Below: ['Colder', 'cold'], Normal: ['Normal', ''], EC: ['Even odds', 'ec'] };
 const OUTLOOK_P = { Above: ['Wetter', 'wet'], Below: ['Drier', 'dry'], Normal: ['Normal', ''], EC: ['Even odds', 'ec'] };
@@ -404,6 +461,7 @@ function loadExtras() {
     if (lastShown) { renderNow(lastShown.b, lastShown.data); renderSummary(lastShown.b, lastShown.data); }
   }).catch(() => {});
   getJSON(`api/outlook?r=${R.id}`).then(o => { if (!o.error) renderOutlook(o); }).catch(() => {});
+  if (R.video) getJSON(`api/video?r=${R.id}`).then(v => { if (!v.error) renderVideo(v); }).catch(() => {});
   if (R.obs?.length) getJSON(`api/obs?r=${R.id}`).then(o => { if (!o.error) renderObs(o); }).catch(() => {});
 }
 
@@ -418,6 +476,9 @@ function renderHeader() {
     ? `<span class="pill warn">Opens ${new Date(R.opening + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}</span>`
     : R.opening ? '' : '<span class="pill">Opening TBA</span>';
   renderCams();
+  document.querySelector('.tabs [data-tab="map"]').hidden = !R.trailMap;
+  if (R.trailMap) { $('tm-pdf').href = R.trailMap.pdf; $('tm-pdf').innerHTML = ICON.external; $('tm-img').alt = `${R.name} trail map`; }
+  if (location.hash === '#map') showTab('map');
 }
 
 // Cams. Pictures (Alta, Snowbird) sit right on the page, reload every minute while the Cams tab is
@@ -508,7 +569,8 @@ document.addEventListener('click', ev => {
   const b = ev.target.closest('.cam[data-yt]');
   if (!b) return;
   const f = document.createElement('iframe');
-  f.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(b.dataset.yt)}?autoplay=1&mute=1&playsinline=1`;
+  // live cams start muted; the weather video plays with sound
+  f.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(b.dataset.yt)}?autoplay=1${b.classList.contains('vid') ? '' : '&mute=1'}&playsinline=1`;
   f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
   f.allowFullscreen = true;
   f.title = b.getAttribute('aria-label');
@@ -575,14 +637,15 @@ async function load(force) {
 
 // ---------- tabs: Snow, Hourly, Cams, Report, Models. The hash keeps the tab on reload; replacing it
 // rather than adding history means Back still goes to the resort list ----------
-const TABS = ['snow', 'hourly', 'cams', 'report', 'models'];
+const TABS = ['snow', 'hourly', 'cams', 'map', 'report', 'models'];
 function showTab(id) {
-  if (!TABS.includes(id)) id = 'snow';
+  if (!TABS.includes(id) || (id === 'map' && !R?.trailMap)) id = 'snow';
   document.querySelectorAll('.tabs [data-tab]').forEach(t => t.setAttribute('aria-selected', t.dataset.tab === id));
   TABS.forEach(t => { $('t-' + t).hidden = t !== id; });
   if (id === 'snow') fitStrips();
   if (id === 'hourly') centreJump();
   if (id === 'cams' && R) refreshCams();
+  if (id === 'map') openMap();
 }
 document.querySelector('.tabs').addEventListener('click', ev => {
   const t = ev.target.closest('[data-tab]'); if (!t) return;

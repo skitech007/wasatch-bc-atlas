@@ -11,6 +11,8 @@
     "cams": "Each resort's own webcam page, read 2026-10-29 (Palisades Tahoe 2026-11-13). Alta's (alta.com/weather) and Snowbird's (snowbird.com/the-mountain/webcams), read 2026-12-02, are still pictures the resorts publish, shown as they are and reloaded every minute: Alta's from its DigitalOcean and PrismCam feeds, Snowbird's from HDRelay. Brighton and Solitude publish YouTube live streams (titles from YouTube oEmbed). Palisades Tahoe's load inside its own page, so the app links there",
     "nwsArea": "The name NWS Salt Lake City uses for the upper Cottonwood Canyons in its winter storm alerts ('the Upper Cottonwoods'), so an alert's amount for that area is shown in place of its general range",
     "obs": "Live weather stations listed by api.weather.gov (/stations?state=UT): id, name (shortened) and elevation as NWS lists them, read 2026-12-02. Alta and Snowbird share the Little Cottonwood stations; Brighton and Solitude the Big Cottonwood ones that report through NWS (Solitude's own stations return no observations there)",
+    "trailMap": "Alta's 2026-27 trail map as Alta publishes it on alta.com/plan-your-trip (Maps of Alta): the image shown there and the PDF it links to, both on Alta's own image host; Alta only",
+    "video": "Meteorologist Chris Tomer's daily Mountain Weather Update on YouTube (@TheChristomer); newest upload from the channel's YouTube feed, played in YouTube's player; Alta only, at Matt's request 2026-12-02",
     "instagram": "UDOT Cottonwoods (@udotcottonwoods), the Utah Department of Transportation's Little and Big Cottonwood Canyon road account; on Alta's page at Matt's request, 2026-12-02"
   },
   "resorts": [
@@ -24,6 +26,8 @@
       "opening": "2026-11-20",
       "site": "https://www.alta.com", "logo": "logos/alta.png",
       "instagram": "https://www.instagram.com/udotcottonwoods/",
+      "trailMap": { "img": "https://res.cloudinary.com/altaskiarea/image/upload/f_auto,q_11/v1793054037/resources/Maps/AltaSkiArea_TrailMap_2026-27.jpg", "pdf": "https://res.cloudinary.com/altaskiarea/image/upload/v1793054038/resources/Maps/26_27_Alta_Trailmap_WEB.pdf", "w": 2100, "h": 1291 },
+      "video": { "channel": "UCb8JPkld8YoOd2n6qAZ2aoQ", "name": "Chris Tomer", "url": "https://www.youtube.com/@TheChristomer" },
       "cams": { "page": "https://www.alta.com/weather", "youtube": [], "images": [
         { "name": "Snow Stake", "src": "https://alta-webcams.sfo3.cdn.digitaloceanspaces.com/Collins_Snow_Stake.jpg" },
         { "name": "Mount Baldy", "src": "https://app.prismcam.com/public/helpers/realtime_preview.php?c=88&s=720" },

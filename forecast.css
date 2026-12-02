@@ -22,6 +22,7 @@
 .tabs::-webkit-scrollbar { display: none; }
 .tabs a { flex: 1 0 auto; display: grid; place-items: center; min-height: var(--tap); padding: 0 var(--sp-2); border-bottom: 3px solid transparent; color: var(--muted); font-size: var(--fs-md); font-weight: 650; text-decoration: none; }
 .tabs a:hover { color: var(--text); }
+.tabs a[hidden] { display: none; }
 .tabs a[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
 @media (min-width: 820px) { .tabs { justify-content: center; } .tabs a { flex: 0 0 auto; padding: 0 var(--sp-5); } }
 .fc .page-main > .tab-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); min-width: 0; }
@@ -274,6 +275,25 @@ html.lb-open, html.lb-open body { overflow: hidden; }
 .now-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--sp-3); }
 .pill.ok { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
 @media (max-width: 380px) { .now-big b { font-size: 22px; } .now-big div, .now-small div { padding: var(--sp-2); } }
+
+/* weather video: still frame, title, the previous days */
+.vid { border-radius: var(--r-lg); }
+.vid-meta { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); margin-top: var(--sp-2); }
+.vid-meta b { font-size: var(--fs-md); font-weight: 750; }
+.vid-meta span { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; }
+.vid-days { margin-top: var(--sp-2); overflow-x: auto; scrollbar-width: none; }
+.vid-src { font-size: var(--fs-xs); font-weight: 650; text-decoration: none; }
+.vid-src:hover { color: var(--text); }
+#video .cam-frame { border-radius: var(--r-lg); }
+
+/* trail map: fills the panel's height, swipe to pan, zoom button bottom right */
+.tmap { position: relative; }
+.tm-scroll { height: calc(100dvh - var(--topbar-h, calc(env(safe-area-inset-top) + 61px)) - 47px - var(--nav-space) - 28px); min-height: 320px; overflow: auto; overscroll-behavior: contain; border-radius: var(--r-lg); border: 1px solid var(--line); background: #cfe0f2; touch-action: pan-x pan-y; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.tm-scroll::-webkit-scrollbar { display: none; }
+.tm-scroll img { display: block; height: 100%; width: auto; max-width: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.tm-bar { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 8px; }
+.tm-bar .icon-btn { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(5, 8, 13, 0.72); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
+.tm-bar .icon-btn svg { width: 20px; height: 20px; }
 
 /* beyond 7 days: NOAA's odds of warmer/colder and wetter/drier than normal */
 .ol-row { display: grid; grid-template-columns: minmax(84px, 0.9fr) 1fr 1fr; gap: var(--sp-2); align-items: stretch; }

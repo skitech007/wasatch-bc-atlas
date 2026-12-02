@@ -40,6 +40,7 @@ export default {
     if (url.pathname === '/api/report') return edgeCached(request, '/api/report', 900, altaReport);
     if (url.pathname === '/api/outlook' && resort) return edgeCached(request, `/api/outlook?r=${resort.id}`, 3 * 3600, () => outlook(resort));
     if (url.pathname === '/api/camtimes' && resort) return edgeCached(request, `/api/camtimes?r=${resort.id}`, 60, () => camTimes(resort));
+    if (url.pathname === '/api/video' && resort?.video) return edgeCached(request, `/api/video?r=${resort.id}`, 1800, () => latestVideos(resort.video));
     if (url.pathname === '/api/obs' && resort) {
       const st = (resort.obs || []).find(o => o[0] === url.searchParams.get('s'));
       return st ? edgeCached(request, `/api/obs?r=${resort.id}&s=${st[0]}`, 900, () => stationHistory(st))
@@ -461,6 +462,19 @@ async function stationHistory([id, name, ft]) {
       return { t: k + ':00Z', temp: cToF(mean(h.t)), ws: kmhToMph(mean(h.ws)), wg: h.wg.length ? kmhToMph(Math.max(...h.wg)) : null };
     }),
   };
+}
+
+// Newest uploads of the resort's weather-video channel (resorts.json video), from YouTube's public feed
+async function latestVideos(v) {
+  const r = await fetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${v.channel}`, { headers: UA });
+  if (!r.ok) throw new Error(`${r.status} from YouTube`);
+  const xml = await r.text();
+  const tag = (e, t) => (e.match(new RegExp(`<${t}>([\\s\\S]*?)</${t}>`)) || [])[1] || null;
+  const unent = s => s && s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+  const videos = [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].slice(0, 5).map(([, e]) => ({
+    id: tag(e, 'yt:videoId'), title: unent(tag(e, 'title')), published: tag(e, 'published'),
+  })).filter(x => x.id && /^[\w-]{11}$/.test(x.id));
+  return { name: v.name, url: v.url, videos };
 }
 
 // ---------- avalanche ----------

@@ -27,7 +27,7 @@
     </div>
   </header>
   <nav class="tabs" role="tablist" aria-label="Forecast">
-    <a href="#snow" role="tab" data-tab="snow" aria-selected="true">Snow</a><a href="#hourly" role="tab" data-tab="hourly">Hourly</a><a href="#cams" role="tab" data-tab="cams">Cams</a><a href="#report" role="tab" data-tab="report">Report</a><a href="#models" role="tab" data-tab="models">Models</a>
+    <a href="#snow" role="tab" data-tab="snow" aria-selected="true">Snow</a><a href="#hourly" role="tab" data-tab="hourly">Hourly</a><a href="#cams" role="tab" data-tab="cams">Cams</a><a href="#map" role="tab" data-tab="map" hidden>Map</a><a href="#report" role="tab" data-tab="report">Report</a><a href="#models" role="tab" data-tab="models">Models</a>
   </nav>
 
   <div id="alerts"></div>
@@ -53,6 +53,11 @@
         <div id="periods"><div class="skeleton sk-block"></div></div>
       </section>
 
+      <section class="card" id="s-video" hidden>
+        <div class="card-head"><h2>Weather video</h2><a class="muted vid-src" id="video-src" target="_blank" rel="noopener"></a></div>
+        <div id="video"></div>
+      </section>
+
       <section class="card" id="s-obs" hidden>
         <div class="card-head"><h2>Mountain obs</h2><span class="muted" id="obs-when"></span></div>
         <div id="obs" class="obs-list"></div>
@@ -74,6 +79,13 @@
 
     <div class="tab-panel" id="t-cams" role="tabpanel" hidden>
       <div id="cams" class="cams"></div>
+    </div>
+
+    <div class="tab-panel" id="t-map" role="tabpanel" hidden>
+      <div class="tmap">
+        <div class="tm-scroll" id="tm-scroll"><img id="tm-img" alt="" decoding="async" draggable="false"></div>
+        <div class="tm-bar"><button class="icon-btn" id="tm-zoom" aria-label="Zoom in"></button><a class="icon-btn" id="tm-pdf" target="_blank" rel="noopener" aria-label="Trail map PDF"></a></div>
+      </div>
     </div>
 
     <div class="tab-panel" id="t-report" role="tabpanel" hidden>
