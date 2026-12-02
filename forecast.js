@@ -221,7 +221,7 @@ function renderObserved(data) {
 
 const NWS_OFFICE = { SLC: 'Salt Lake City', REV: 'Reno' };
 function renderNws(data) {
-  const al = (data.alerts?.features || []).filter(f => !SNOW_ALERT.test(f.properties.event));
+  const al = (data.alerts?.features || []).filter(f => !SNOW_ALERT.test(f.properties.event));   // snow alerts: renderStorm
   const until = t => t ? ` <span class="muted">until ${new Date(t).toLocaleString('en-US', { timeZone: R.tz, weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>` : '';
   $('alerts').innerHTML = al.map(({ properties: a }) => `<details class="alert"><summary><b>${esc(a.event)}</b>${until(a.ends || a.expires)}</summary>${a.description ? `<p>${esc(a.description)}</p>` : ''}<small>${esc(a.senderName || 'NWS')}</small></details>`).join('');
   const afd = data.afd?.productText;
@@ -234,34 +234,10 @@ function renderNws(data) {
 }
 
 // ---------- storm alert, now, beyond 7 days ----------
-const SNOW_ALERT = /winter storm|winter weather|blizzard|heavy snow|snow squall|lake effect/i;
 const when = t => new Date(t).toLocaleString('en-US', { timeZone: R.tz, weekday: 'short', hour: 'numeric' });
 const inch = v => v == null ? '–' : `${Math.round(v)}"`;
 const deg = v => v == null ? '–' : `${Math.round(v)}°`;
 const round100 = v => ft(Math.round(v / 100) * 100);
-
-// The snow amount in an NWS alert's text: the first "8 to 16 inches" in a sentence about snow, or,
-// when a sentence names the resort's area (resorts.json nwsArea), the amount it gives that area
-// ("locally higher amounts in excess of 20 inches for the Upper Cottonwoods")
-const AMT = /(?:(\d+(?:\.\d+)?) (?:to|and|-) (\d+(?:\.\d+)?)|(in excess of|over|more than|up to|around|near) (\d+(?:\.\d+)?)) (inch(?:es)?|feet|foot)\b/gi;
-function nwsAmount(text, area) {
-  const t = String(text || '').replace(/\s+/g, ' ');
-  let general = null;
-  for (const sen of t.split(/(?<=\.)\s|\s?\*\s/)) {
-    if (!/snow|accumulation/i.test(sen)) continue;
-    const found = [...sen.matchAll(AMT)].map(m => {
-      const k = /^f/i.test(m[5]) ? 12 : 1, w = (m[3] || '').toLowerCase();
-      return m[1] ? { at: m.index, lo: +m[1] * k, hi: +m[2] * k }
-        : { at: m.index, lo: /up to/.test(w) ? null : +m[4] * k, hi: /excess|over|more/.test(w) ? null : +m[4] * k };
-    });
-    if (!found.length) continue;
-    general ||= found[0];
-    const ai = area ? sen.toLowerCase().indexOf(area.toLowerCase()) : -1;
-    if (ai >= 0) return found.filter(x => x.at < ai).at(-1) || found.find(x => x.at > ai);
-  }
-  return general;
-}
-const amountText = a => !a ? null : a.hi == null ? `${a.lo}"+` : a.lo == null ? `≤${a.hi}"` : a.lo === a.hi ? `${a.lo}"` : `${a.lo}–${a.hi}"`;
 
 // Atlas snow over the alert's hours (from now, if it has started); hour keys hold the hour before them
 function atlasBetween(b, start, end) {
@@ -270,22 +246,40 @@ function atlasBetween(b, start, end) {
   return hs.length ? hs.reduce((s, h) => s + (h.snow || 0), 0) : null;
 }
 
+// Storm card: the alert's window, NWS's amount next to Atlas's, and Atlas day by day around it
+// (each column a ski day, 6 pm to 6 pm: the night before, then the day, as in the 15-day bars)
 function renderStorm(b, data) {
-  const al = (data.alerts?.features || []).map(f => f.properties).filter(a => SNOW_ALERT.test(a.event));
+  const al = stormAlerts(data.alerts, R.nwsArea);
   $('storm').hidden = !al.length;
-  $('storm').innerHTML = al.map(a => {
-    const start = a.onset || a.effective, end = a.ends || a.expires;
-    const sev = /warning/i.test(a.event) ? 'warning' : /watch/i.test(a.event) ? 'watch' : 'advisory';
-    const nws = amountText(nwsAmount(a.description, R.nwsArea)), atlas = atlasBetween(b, start, end);
+  $('storm').innerHTML = al.map(({ a, start, end, sev, amount }) => {
+    const atlas = atlasBetween(b, start, end);
     return `<section class="storm ${sev}">
       <div class="storm-head">${ICON.wx.snow}<div><b>${esc(a.event)}</b><span>${when(start)} – ${when(end)}</span></div></div>
       <div class="storm-vs">
-        ${nws ? `<div><b>${nws}</b><span>NWS</span></div>` : ''}
+        ${amount ? `<div><b>${amount}</b><span>NWS</span></div>` : ''}
         ${atlas != null ? `<div class="atlas"><b>${inch(atlas)}</b><span>Atlas</span></div>` : ''}
       </div>
+      ${stormTimeline(b, start, end)}
       ${a.description ? `<details><summary>Full alert</summary><p>${esc(a.description.replace(/([^\n])\n(?!\n)/g, '$1 '))}</p><small>${esc(a.senderName || 'NWS')}</small></details>` : ''}
     </section>`;
   }).join('');
+}
+function stormTimeline(b, start, end) {
+  const sd = skiDay(localKey(new Date(Math.max(Date.now(), Date.parse(start))), R.tz)), ed = skiDay(localKey(new Date(end), R.tz));
+  const cols = b.days.filter(d => d.date >= addDays(sd, -1) && d.date <= addDays(ed, 1)).slice(0, 7);
+  if (!cols.length) return '';
+  const per = d => [b.periods.find(p => !p.isDay && p.date === addDays(d.date, -1)), b.periods.find(p => p.isDay && p.date === d.date)];
+  const max = Math.max(2, ...cols.flatMap(d => per(d).map(p => p?.snow || 0)));
+  const val = p => (p.snow || 0) >= 0.5 ? `${Math.round(p.snow)}"` : (p.snow || 0) > 0.05 ? 'T' : '0"';
+  const bar = (p, icon) => p ? `<div class="tl-bar"><span class="${(p.snow || 0) >= 0.5 ? '' : 'zero'}">${ICON[icon]}${val(p)}</span><i class="t-${snowClass(p)}" style="height:${Math.max(3, 100 * (p.snow || 0) / max)}%"></i></div>` : '<div class="tl-bar"></div>';
+  return `<div class="tl">${cols.map(d => {
+    const [n, dy] = per(d), inWin = d.date >= sd && d.date <= ed, lr = likelyRange(d);
+    return `<div class="tl-col${inWin ? ' in' : ''}">
+      <div class="tl-tot"><b class="${isPowder(d.snow) ? 'c-pow' : ''}">${inch(d.snow)}</b>${lr && Math.round(lr[1]) > Math.round(lr[0]) ? `<small>${rangeText(d)}</small>` : '<small>&nbsp;</small>'}</div>
+      <div class="tl-bars">${bar(n, 'moon')}${bar(dy, 'sun')}</div>
+      <div class="tl-day"><b>${d.date === b.today ? 'Today' : dow(d.date)}</b><span>${mdy(d.date)}</span></div>
+    </div>`;
+  }).join('')}</div>`;
 }
 
 // Now: Alta's own report when it's in (snow, base, season, mid and top temperatures, wind, road,
@@ -320,6 +314,68 @@ function renderNow(b, data) {
     + (chips.length ? `<div class="now-chips">${chips.join('')}</div>` : '');
 }
 
+// Mountain obs: the latest reading at each station near the resort (api/obs); tap one for its
+// last 72 hours of temperature and wind
+const obsHist = {};
+const compass = d => d == null ? '' : SNOW.compass(d);
+function renderObs(o) {
+  const st = (o.stations || []).filter(x => x.at && (x.temp != null || x.ws != null));
+  $('s-obs').hidden = !st.length;
+  if (!st.length) return;
+  const newest = Math.max(...st.map(x => Date.parse(x.at)));
+  const mins = Math.max(0, Math.round((Date.now() - newest) / 60e3));
+  $('obs-when').textContent = mins < 90 ? `${mins} min ago` : `${Math.round(mins / 60)} h ago`;
+  $('obs').innerHTML = st.map(x => {
+    const calm = x.ws != null && x.ws < 1;
+    const w = x.ws == null ? '' : calm ? '<span class="ob-w">Calm</span>'
+      : `<span class="ob-w"><i style="transform:rotate(${(x.wd ?? 0) + 180}deg)"${x.wd == null ? ' hidden' : ''}>${ICON.arrow}</i>${compass(x.wd)} <b>${Math.round(x.ws)}</b>${x.wg != null ? ` g${Math.round(x.wg)}` : ''}</span>`;
+    return `<button class="ob" data-s="${esc(x.id)}" aria-expanded="false"><span class="ob-name"><b>${esc(x.name)}</b><small>${ft(x.ft)} ft</small></span><b class="ob-t">${deg(x.temp)}</b>${w}</button>`;
+  }).join('');
+}
+async function toggleObs(btn) {
+  const open = btn.getAttribute('aria-expanded') === 'true';
+  btn.nextElementSibling?.classList.contains('ob-hist') && btn.nextElementSibling.remove();
+  btn.setAttribute('aria-expanded', !open);
+  if (open) return;
+  const box = document.createElement('div');
+  box.className = 'ob-hist'; box.innerHTML = '<div class="skeleton" style="height:120px"></div>';
+  btn.after(box);
+  try {
+    const id = btn.dataset.s;
+    obsHist[id] ||= await getJSON(`api/obs?r=${R.id}&s=${encodeURIComponent(id)}`);
+    if (obsHist[id].error) throw new Error(obsHist[id].error);
+    box.innerHTML = obsChart(obsHist[id].hours, box.clientWidth);
+  } catch { box.innerHTML = '<p class="muted">No history</p>'; delete obsHist[btn.dataset.s]; }
+}
+// 72 hours: temperature as a line on top, wind as bars below with the gust as a tick
+function obsChart(hours, width) {
+  const hs = hours.filter(h => h.temp != null || h.ws != null);
+  if (hs.length < 2) return '<p class="muted">No history</p>';
+  const W = Math.max(260, Math.round(width) || 320), H = 150, L = 34, Rr = 30, T1 = 10, B1 = 62, T2 = 76, B2 = 128;
+  const t0 = Date.parse(hs[0].t), t1 = Date.parse(hs.at(-1).t), x = t => L + (W - L - Rr) * (Date.parse(t) - t0) / Math.max(1, t1 - t0);
+  const temps = hs.filter(h => h.temp != null).map(h => h.temp);
+  const tmin = Math.floor(Math.min(...temps)), tmax = Math.ceil(Math.max(...temps)), ty = v => B1 - (B1 - T1) * (v - tmin) / Math.max(1, tmax - tmin);
+  const wmax = Math.max(10, ...hs.map(h => Math.max(h.ws || 0, h.wg || 0))), wy = v => B2 - (B2 - T2) * v / wmax;
+  const bw = Math.max(1.5, (W - L - Rr) / hs.length - 1);
+  let path = '', pen = false;
+  hs.forEach(h => { if (h.temp == null) { pen = false; return; } path += `${pen ? 'L' : 'M'}${x(h.t).toFixed(1)},${ty(h.temp).toFixed(1)}`; pen = true; });
+  // a line and label at each local midnight
+  const days = [];
+  for (let t = t0; t <= t1; t += 3600e3) { const k = localKey(new Date(t), R.tz); if (hourOf(k) === 0) days.push([t, dow(dateOf(k))]); }
+  const xs = t => L + (W - L - Rr) * (t - t0) / Math.max(1, t1 - t0);
+  const fz = tmin < 32 && tmax > 32 ? `<line x1="${L}" x2="${W - Rr}" y1="${ty(32)}" y2="${ty(32)}" class="fz"/><text x="${W - Rr + 4}" y="${ty(32) + 3}" class="ax">32°</text>` : '';
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Last 72 hours">
+    ${days.map(([t, d]) => `<line x1="${xs(t)}" x2="${xs(t)}" y1="${T1}" y2="${B2}" class="grid"/><text x="${xs(t) + 3}" y="${H - 6}" class="ax">${d}</text>`).join('')}
+    ${fz}
+    <text x="${L - 5}" y="${T1 + 4}" class="ax" text-anchor="end">${tmax}°</text><text x="${L - 5}" y="${B1 + 3}" class="ax" text-anchor="end">${tmin}°</text>
+    <path d="${path}" class="tline"/>
+    ${hs.map(h => h.ws == null ? '' : `<rect x="${(x(h.t) - bw / 2).toFixed(1)}" y="${wy(h.ws).toFixed(1)}" width="${bw.toFixed(1)}" height="${(B2 - wy(h.ws)).toFixed(1)}" class="wbar"/>`).join('')}
+    ${hs.map(h => h.wg == null ? '' : `<rect x="${(x(h.t) - bw / 2).toFixed(1)}" y="${(wy(h.wg) - 1).toFixed(1)}" width="${bw.toFixed(1)}" height="2" class="gust"/>`).join('')}
+    <text x="${L - 5}" y="${T2 + 4}" class="ax" text-anchor="end">${Math.round(wmax)}</text><text x="${L - 5}" y="${B2 + 3}" class="ax" text-anchor="end">mph</text>
+  </svg>`;
+}
+$('obs').addEventListener('click', ev => { const b = ev.target.closest('.ob'); if (b) toggleObs(b); });
+
 // Beyond 7 days: NOAA CPC's 6-10 and 8-14 day odds at the resort, and any CPC hazard over it
 const OUTLOOK_T = { Above: ['Warmer', 'warm'], Below: ['Colder', 'cold'], Normal: ['Normal', ''], EC: ['Even odds', 'ec'] };
 const OUTLOOK_P = { Above: ['Wetter', 'wet'], Below: ['Drier', 'dry'], Normal: ['Normal', ''], EC: ['Even odds', 'ec'] };
@@ -348,6 +404,7 @@ function loadExtras() {
     if (lastShown) { renderNow(lastShown.b, lastShown.data); renderSummary(lastShown.b, lastShown.data); }
   }).catch(() => {});
   getJSON(`api/outlook?r=${R.id}`).then(o => { if (!o.error) renderOutlook(o); }).catch(() => {});
+  if (R.obs?.length) getJSON(`api/obs?r=${R.id}`).then(o => { if (!o.error) renderObs(o); }).catch(() => {});
 }
 
 // ---------- resort header, opening day, cams ----------

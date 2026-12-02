@@ -218,6 +218,50 @@ html.lb-open, html.lb-open body { overflow: hidden; }
 .storm details p { margin: var(--sp-2) 0 var(--sp-1); white-space: pre-line; line-height: 1.45; }
 .storm details small { color: var(--muted); }
 
+/* storm timeline: a column per ski day, night then day bars, the alert's days outlined */
+.tl { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; margin-top: var(--sp-3); }
+.tl-col { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 8px 2px 6px; border-radius: var(--r-md); border-top: 3px solid transparent; }
+.tl-col.in { background: rgba(0, 0, 0, 0.2); border-top-color: var(--sc); }
+.tl-tot { text-align: center; line-height: 1.15; }
+.tl-tot b { display: block; font-family: var(--font-display); font-size: 22px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.tl-col:not(.in) .tl-tot b { color: var(--muted); }
+.tl-tot small { display: block; color: var(--muted); font-size: 11px; font-weight: 650; white-space: nowrap; }
+.tl-bars { display: flex; align-items: flex-end; justify-content: center; gap: 3px; width: 100%; height: 118px; margin-top: 6px; }
+.tl-bar { flex: 1; max-width: 26px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.tl-bar span { display: flex; flex-direction: column; align-items: center; margin-bottom: 3px; font-size: 11px; font-weight: 750; line-height: 1.1; color: var(--text); font-variant-numeric: tabular-nums; }
+.tl-bar span.zero { color: var(--faint); }
+.tl-bar span svg { width: 12px; height: 12px; margin-bottom: 1px; color: var(--muted); }
+.tl-bar i { display: block; width: 100%; border-radius: 4px 4px 1px 1px; }
+.tl-bar i.t-snow, .tl-bar i.t-none { background: var(--c-snow); } .tl-bar i.t-mix { background: var(--c-mix); } .tl-bar i.t-pow { background: var(--c-pow); } .tl-bar i.t-rain { background: var(--c-rain); }
+.tl-bar i.t-none { opacity: 0.35; }
+.tl-day { margin-top: 6px; text-align: center; line-height: 1.2; }
+.tl-day b { display: block; font-size: var(--fs-sm); font-weight: 750; }
+.tl-day span { color: var(--muted); font-size: 10px; font-weight: 600; white-space: nowrap; }
+
+/* mountain obs: one row per station; tapping one opens its last 72 hours */
+.obs-list { display: grid; gap: 6px; }
+.ob { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(112px, auto); align-items: center; gap: var(--sp-3); width: 100%; min-height: 54px; padding: 8px var(--sp-3); border-radius: var(--r-md); background: var(--surface-3); border: 0; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.ob[aria-expanded="true"] { border-radius: var(--r-md) var(--r-md) 0 0; background: var(--surface-4); }
+.ob-name { min-width: 0; }
+.ob-name b { display: block; font-size: var(--fs-md); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ob-name small { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+.ob-t { font-family: var(--font-display); font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ob-w { display: flex; align-items: center; justify-content: flex-end; gap: 4px; color: var(--muted); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ob-w b { color: var(--text); font-size: var(--fs-lg); font-weight: 800; }
+.ob-w i { display: inline-grid; color: #5fe0c4; }
+.ob-w i svg { width: 18px; height: 18px; stroke-width: 2.4; }
+.ob-hist { margin-top: -6px; padding: 6px var(--sp-2) var(--sp-2); border-radius: 0 0 var(--r-md) var(--r-md); background: var(--surface-4); }
+.ob-hist svg { display: block; width: 100%; height: auto; }
+.ob-hist .grid { stroke: var(--line-strong); stroke-width: 1; }
+.ob-hist .ax { fill: var(--muted); font-size: 10px; font-weight: 600; }
+.ob-hist .tline { fill: none; stroke: #ffb067; stroke-width: 2; stroke-linejoin: round; }
+.ob-hist .fz { stroke: var(--c-snow); stroke-dasharray: 3 3; }
+.ob-hist .wbar { fill: color-mix(in srgb, #5fe0c4 55%, transparent); }
+.ob-hist .gust { fill: #5fe0c4; }
+.ob-hist p { margin: var(--sp-2); }
+:root[data-theme="glare"] .ob-w i { color: #00806a; }
+:root[data-theme="glare"] .tl-col.in { background: rgba(255, 255, 255, 0.55); }
+
 /* now: big numbers, then smaller ones, then status pills */
 .now-big, .now-small { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2); }
 .now-big div, .now-small div { min-width: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--surface-3); }

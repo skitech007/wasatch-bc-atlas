@@ -40,6 +40,11 @@ export default {
     if (url.pathname === '/api/report') return edgeCached(request, '/api/report', 900, altaReport);
     if (url.pathname === '/api/outlook' && resort) return edgeCached(request, `/api/outlook?r=${resort.id}`, 3 * 3600, () => outlook(resort));
     if (url.pathname === '/api/camtimes' && resort) return edgeCached(request, `/api/camtimes?r=${resort.id}`, 60, () => camTimes(resort));
+    if (url.pathname === '/api/obs' && resort) {
+      const st = (resort.obs || []).find(o => o[0] === url.searchParams.get('s'));
+      return st ? edgeCached(request, `/api/obs?r=${resort.id}&s=${st[0]}`, 900, () => stationHistory(st))
+        : edgeCached(request, `/api/obs?r=${resort.id}`, 600, () => mountainObs(resort));
+    }
     if (url.pathname === '/api/run' && request.method === 'POST') {
       if (!env.RUN_KEY || request.headers.get('x-run-key') !== env.RUN_KEY) return new Response('Forbidden', { status: 403 });
       return json(await nightly(env));
@@ -414,6 +419,48 @@ async function camTimes(r) {
     } catch { return null; }
   }));
   return { times, checked: new Date(now).toISOString() };
+}
+
+// Live mountain stations near the resort (resorts.json obs), from the NWS observations feed. Each
+// value is the newest reading that has it, within 3 hours (some stations send the gust and the
+// temperature in separate reports). °C → °F, km/h → mph.
+const cToF = c => c == null ? null : round(c * 9 / 5 + 32, 1);
+const kmhToMph = v => v == null ? null : round(v * KMH_TO_MPH, 1);
+async function nwsObs(id, query) {
+  const r = await fetch(`https://api.weather.gov/stations/${id}/observations?${query}`, { headers: { ...UA, Accept: 'application/geo+json' } });
+  if (!r.ok) throw new Error(`${r.status} from api.weather.gov`);
+  return ((await r.json()).features || []).map(f => f.properties);
+}
+async function mountainObs(r) {
+  const stations = await Promise.all((r.obs || []).map(async ([id, name, ft]) => {
+    try {
+      const obs = await nwsObs(id, 'limit=12');
+      const t0 = obs[0] ? Date.parse(obs[0].timestamp) : null;
+      const pick = k => { const o = obs.find(x => x[k]?.value != null && t0 - Date.parse(x.timestamp) <= 3 * 3600e3); return o ? o[k].value : null; };
+      return { id, name, ft, at: obs[0]?.timestamp || null, temp: cToF(pick('temperature')), wd: pick('windDirection'),
+        ws: kmhToMph(pick('windSpeed')), wg: kmhToMph(pick('windGust')) };
+    } catch { return { id, name, ft, at: null }; }
+  }));
+  return { stations };
+}
+// One station's last 72 hours, an entry per hour: mean temperature and wind, highest gust
+async function stationHistory([id, name, ft]) {
+  const obs = await nwsObs(id, `start=${new Date(Date.now() - 72 * 3600e3).toISOString()}&limit=500`);
+  const hours = {};
+  for (const o of obs) {
+    const k = new Date(Math.floor(Date.parse(o.timestamp) / 3600e3) * 3600e3).toISOString().slice(0, 13);
+    const h = (hours[k] ||= { t: [], ws: [], wg: [] });
+    if (o.temperature?.value != null) h.t.push(o.temperature.value);
+    if (o.windSpeed?.value != null) h.ws.push(o.windSpeed.value);
+    if (o.windGust?.value != null) h.wg.push(o.windGust.value);
+  }
+  return {
+    id, name, ft,
+    hours: Object.keys(hours).sort().map(k => {
+      const h = hours[k];
+      return { t: k + ':00Z', temp: cToF(mean(h.t)), ws: kmhToMph(mean(h.ws)), wg: h.wg.length ? kmhToMph(Math.max(...h.wg)) : null };
+    }),
+  };
 }
 
 // ---------- avalanche ----------

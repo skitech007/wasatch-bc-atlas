@@ -25,6 +25,12 @@ function cardBody(r) {
   return snowStrip(b.days, { last: snotelDaily(raw.data.snotel).at(-1) ?? null });
 }
 
+// The resort's NWS winter storm alert, if any, with its amount ("Watch 20"+")
+function alertPill(r) {
+  const al = got[r.id]?.raw ? stormAlerts(got[r.id].raw.data.alerts, r.nwsArea)[0] : null;
+  return al ? `<span class="pill alert-pill ${al.sev}">${ALERT_SHORT[al.sev]}${al.amount ? ` <b>${al.amount}</b>` : ''}</span>` : '';
+}
+
 function render() {
   const f = favs(), today = localKey(new Date()).slice(0, 10);
   // Keep each strip where it was swiped to when the list redraws as forecasts arrive
@@ -36,7 +42,7 @@ function render() {
       <a class="rc-link" href="forecast.html?r=${r.id}" aria-label="${esc(r.name)} full forecast"></a>
       <header>
         ${resortBadge(r)}
-        <div class="rc-name"><div class="rc-title"><h2>${esc(r.name)}</h2>${opening ? `<span class="pill warn">${opening}</span>` : ''}</div><p>${ft(r.point.ft)} ft · ${esc(r.canyon)}</p></div>
+        <div class="rc-name"><div class="rc-title"><h2>${esc(r.name)}</h2>${opening ? `<span class="pill warn">${opening}</span>` : ''}${alertPill(r)}</div><p>${ft(r.point.ft)} ft · ${esc(r.canyon)}</p></div>
         <button class="icon-btn star${star ? ' on' : ''}" data-star="${r.id}" aria-pressed="${star}" aria-label="${star ? 'Unstar' : 'Star'} ${esc(r.name)}">${ICON.star}</button>
       </header>
       ${cardBody(r)}
