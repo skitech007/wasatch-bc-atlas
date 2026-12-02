@@ -12,24 +12,24 @@ Then open http://localhost:8080.
 
 ## Files
 
-- `index.html`, `home.css`, `home.js`: home screen, Alta's 15-day snow fitted to one phone screen, then Backcountry and Resorts
+- `index.html`, `home.css`: home screen, three tiles: Resorts, Backcountry, Forecast Accuracy. Every other page has a tab bar for the same three (`theme.js`), and pages cross-fade where the browser supports view transitions
 - `resorts.html`, `resorts.css`, `resorts.js`: the four Cottonwood resorts as cards (last 24 h, 15-day bars, next storm, opening day); starred ones sort first, each opens its forecast
 - `snowbars.js`: the daily snow bars shared by home, resorts and forecast pages, coloured by what falls (snow, mix, rain, 6"+ day)
 - `backcountry.html`, `backcountry.css`, `app.css`: the 3D map; phone bottom sheet with Tours / Plan / Map tabs
 - `app.js`: map, layers, avalanche rose, route drawing, Cody Townsend-style route checks, tours and their guides, pins, GPX
-- `risk.js`, `avalanche.js`: the Avalanche Risk sheet (Day / Week / Month) and its red-flag thresholds
+- `risk.js`, `avalanche.js`: the Avalanche sheet (today's UAC rating, the last 7 days, four red-flag numbers, UAC's YouTube videos) and its red-flag thresholds
 - `sun.js`: sun position for real-sun hillshading
 - `tools/terrain_wasatch.py`: AutoATES-method terrain class and runout reach tiles (`tiles/runout/`), the tours (`data/tours.geojson`, from `tools/tours.json`: computed lines, map slope/aspect at each named run, avalanche-death locations nearby) and NHD streams. Needs `tools/requirements.txt`
 - `manifest.webmanifest`, `sw.js`, `icon-*.png`: add-to-home-screen app and offline shell
 - `dem.js`: terrain maths shared by the page and workers (Terrarium decode, Horn slope/aspect)
 - `tile-worker.js`: renders slope / aspect / rose-match tiles off the main thread
 - `lib/`: MapLibre GL JS 5.24.0, unchanged from the npm package (BSD-3 licence alongside), served with the app so the map doesn't depend on a CDN
-- `forecast.html`, `forecast.css`, `forecast.js`: one resort's snow forecast, `forecast.html?r=alta|snowbird|brighton|solitude` (summary, live cams, day/night, hourly, models, observed, NWS discussion)
+- `forecast.html`, `forecast.css`, `forecast.js`: one resort's snow forecast, `forecast.html?r=alta|snowbird|brighton|solitude|palisades` (summary, day/night, hourly, live cams, observed, NWS discussion, models)
 - `forecast-data.js`: fetches and blends the forecast data for a resort; shared by the forecast, resorts and home pages and the map panel
 - `data/resorts.json`: each resort's forecast point, SNOTEL, NWS grid, base/peak, opening day and cams, with sources
-- `snow.js`: snow maths (rain/snow split, Kuchera snow ratio, weighted blends)
+- `snow.js`: snow maths (Alta's measured snow-to-water ratio, rain/snow split, Kuchera for Palisades Tahoe, weighted blends)
 - `tools/calibrate.py <resort>`: measures each model's corrections at that resort's SNOTEL (water by lead day, storm direction, temperature by month and in storm hours); writes `data/<resort>_calibration.json`
-- `scorecard.html`, `scorecard.js`: how accurate the forecast has been
+- `scorecard.html`, `scorecard.js`: Forecast Accuracy, how the Alta forecast has done against Atwater
 - `worker/index.js`, `wrangler.jsonc`: Cloudflare Worker that serves the site and, each morning, saves the forecast, Atwater readings and Hidden Peak wind (KV), learns the wind correction, and serves `/api/scorecard`, `/api/corrections`, `/api/avalanche` (UAC Salt Lake danger and history from avalanche.org, plus saved Hidden Peak wind) and `/api/uphill` (Alta's uphill-travel status, read off alta.com/uphill-travel)
 - `data/`: data snapshots, each with its source recorded inside the file
 
@@ -55,16 +55,19 @@ No invented data. Every number comes from one of these sources:
 | Forecast zones | UGRC SGID, UAC Forecast Zones |
 | Route ratings and stats | Utah Avalanche Center route pages (`data/uac_routes.json`) |
 | Elevation bands | UAC Salt Lake advisories: <8,000′, 8,000–9,500′, >9,500′ |
+| Snow per inch of water (Utah resorts) | NWS co-op station ALTA (420072, 8,710 ft) daily new snow and water via ACIS, by the Atwater SNOTEL's hourly temperature while it fell, every day with 0.20"+ of water since October 2022 (`tools/snow_ratio.py`, written into `data/<resort>_calibration.json`); checked by replaying past forecasts (`tools/backtest_snow.mjs`) |
 | Resort forecast models | Open-Meteo forecast and ensemble APIs (NBM, ECMWF, GFS, GEM; ECMWF and GFS ensembles), fetched live |
 | Correction factors | Open-Meteo Previous Runs API vs each resort's SNOTEL, winters 2024–25 and 2025–26 (`data/<resort>_calibration.json`): 1308 Atwater (Alta), 766 Snowbird, 366 Brighton (Brighton and Solitude, which has none of its own) |
 | Resort forecast points | Alta: the original point (40.5884, −111.6386, 9,895 ft). Others: on the OpenStreetMap ski-area outline at the height halfway between base and peak, from AWS Terrain Tiles |
 | Base and peak heights, opening days | Ski Utah resort pages and its 2026–27 opening-dates list (Oct 1, 2026) |
-| Live cams | Brighton's and Solitude's own YouTube live streams (played in YouTube's player); Alta's and Snowbird's cams are pictures on their own sites, so the app links to those pages |
+| Live cams | Alta's and Snowbird's own cam pictures (Alta: alta.com/weather, its DigitalOcean and PrismCam feeds; Snowbird: snowbird.com webcams, HDRelay), shown as published and reloaded every minute; Brighton's and Solitude's own YouTube live streams, in YouTube's player; Palisades Tahoe's cams load inside its own page, so the app links there |
 | Snow level, NWS snow, alerts, forecast discussion | NWS api.weather.gov, each resort's grid cell (Alta SLC 108,167; Snowbird 107,166; Brighton 110,166; Solitude 109,167) |
 | Observed snow | Each resort's SNOTEL (above), fetched live |
 | Temperature and storm-direction corrections | Open-Meteo Previous Runs (temperature, and precipitation to find storm hours) and archived GFS 700 mb wind vs each resort's SNOTEL, winters 2024–25 and 2025–26 |
 | Wind correction (Alta only) | Learned nightly from NWS station HDP (Hidden Peak) vs saved Alta forecasts |
-| Avalanche danger and history | Utah Avalanche Center via the avalanche.org public API (overall rating only; the rose and problems need a UAC API token) |
+| Avalanche danger and history | Utah Avalanche Center via the avalanche.org public API (overall rating only; the rose and problems need a UAC API token). The line under the rating is the first sentence of the danger scale's travel advice (avalanche.org) |
+| Avalanche videos | Utah Avalanche Center's YouTube channel (@UtahAvalancheCenter), its uploads playlist in YouTube's player |
+| Road status link (Alta page) | UDOT Cottonwoods on Instagram (@udotcottonwoods), linked only |
 | Red-flag thresholds | avalanche.org "Loading / Loading Rate" (12" new snow or 1" water in 24 h); Avalanche Canada glossary, wind transport (25–40 km/h ≈ 15 mph+) |
 | Terrain class (ATES) and runout reach | AutoATES v2.0 method and default thresholds (Toft et al. 2024, github.com/AutoATES/AutoATES-v2.0), simplified; USFS/NLCD Tree Canopy Cover 2025 |
 | Tour endpoints | OpenStreetMap (© OpenStreetMap contributors, ODbL), USGS GNIS, the WBSkiing.com location list, Powder Project; ids in `tools/tours.json`. A few objectives are the highest ground within 250–450 m of a sourced point (labelled so). Lines are computed, not surveyed, except Suicide Chute (OpenStreetMap way 1382646254) |
@@ -75,6 +78,21 @@ No invented data. Every number comes from one of these sources:
 | Streams (terrain traps) | USGS National Hydrography Dataset, large-scale flowlines |
 | Route-planning rules of thumb | Cody Townsend's route-planning talk: vertical ÷ hourly pace, overhead hazard time, creek-bed traps, low-angle terrain (~20–25°) with nothing above on high-danger days, map slope misses micro-features |
 | Sun position | US Naval Observatory approximate solar coordinates |
+
+## How the snow forecast is made
+
+The app shows the numbers only; this is the method behind them (it used to sit behind the Models tab).
+
+1. **Water.** Hourly precipitation from NBM, ECMWF, GFS and GEM at the resort's forecast point, via Open-Meteo.
+2. **Resort correction.** Each model's water is multiplied by its factor for that lead day (1–7; days 8–15 use day 7's), measured over two winters (Nov 15 – Apr 15) against the resort's SNOTEL. Models with smaller day-to-day error after correction get more weight in the blend.
+3. **Storm direction.** Each day is labelled by its 700 mb wind (NW, W, SW, other); each model's water is scaled again for that direction, pulled toward no change where there were few wet days.
+4. **Temperature.** Each model's temperature is corrected against the SNOTEL in 3-hour blocks: a table by calendar month, averaged (Alta only) with a rolling 14-day bias re-measured each morning, plus a storm-hour adjustment in hours with precipitation.
+5. **Snow per inch of water.** Utah resorts: Alta's measured table by temperature (row above), applied at the SNOTEL's height (forecast-point temperature plus `offset_f`). Rain counts as no snow, so this covers the rain/snow split and the density in one step. Palisades Tahoe: rain/snow split from 32°F (all snow) to 37.4°F (all rain), Jennings et al. 2018, and the Kuchera ratio.
+6. **Days 5–15.** The average of the 82 ECMWF and GFS ensemble runs, corrected the same way, instead of the four-model blend.
+7. **Odds and ranges.** The same steps on all 82 ensemble runs give the chance of 6"+; the likely range is the middle half of the runs centred on the blend, widened by running the forecast 1.8°F warmer and colder (`TEMP_SPREAD_F`).
+8. **Everything else** (temperature, feels like, wind, cloud, freezing level) is the weighted blend of the four models; snow level is the NWS grid's, for about 7 days. Wind at Alta is corrected nightly against Hidden Peak.
+
+Bars are blue when at least 85% of the water falls as snow, green when at most 15% does, purple in between, orange for any 6"+ day. Days run 6 pm to 6 pm. "Last 24 h" is the rise in snow depth at the resort's SNOTEL.
 
 ## Checked and not used
 

@@ -1,26 +1,10 @@
 // Shared by every page, loaded in <head> before the CSS paints:
 // 1. the theme (dark, or "glare": high-contrast light for sun on snow), remembered per device
 // 2. stroke icons as inline SVG, so nothing depends on emoji or a remote icon font (the app runs offline)
-// 3. a "No signal" bar when the phone goes offline
-// 4. "?" buttons: explanations, sources and method notes stay folded away behind a small circled ?
-//    and open in place on a tap. Markup: infoTip(html) for a ? with its text right after it, or a
-//    .info-btn with aria-controls pointing at a hidden .info-body placed anywhere on the page.
-(function () {
-  let infoN = 0;
-  window.infoTip = (html, label = 'About this') => {
-    const id = `info-${++infoN}`;
-    return `<button type="button" class="info-btn" aria-label="${label}" aria-expanded="false" aria-controls="${id}">?</button><div class="info-body" id="${id}" hidden>${html}</div>`;
-  };
-  document.addEventListener('click', e => {
-    const b = e.target.closest('.info-btn');
-    if (!b) return;
-    e.preventDefault();
-    const body = document.getElementById(b.getAttribute('aria-controls'));
-    if (!body) return;
-    body.hidden = !body.hidden;
-    b.setAttribute('aria-expanded', String(!body.hidden));
-  });
-})();
+// 3. the tab bar (Resorts, Backcountry, Accuracy) on every page with <body data-sec="...">
+// 4. a "No signal" bar when the phone goes offline
+// The app shows numbers, not explanations: how each one is made, and its source, lives in the code
+// and the README.
 (function () {
   const KEY = 'wbca.theme';
   const get = () => { try { return localStorage.getItem(KEY) === 'glare' ? 'glare' : 'dark'; } catch { return 'dark'; } };
@@ -28,7 +12,7 @@
     const root = document.documentElement;
     if (t === 'glare') root.dataset.theme = 'glare'; else delete root.dataset.theme;
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = t === 'glare' ? '#ffffff' : '#0b0f14';
+    if (meta) meta.content = t === 'glare' ? '#ffffff' : '#05080d';
     document.querySelectorAll('[data-theme-toggle]').forEach(b => {
       b.setAttribute('aria-pressed', String(t === 'glare'));
       b.title = t === 'glare' ? 'Switch to dark' : 'Glare mode: high contrast for bright sun';
@@ -56,7 +40,17 @@
     close: P('<path d="M6 6l12 12M18 6L6 18"/>'),
     layers: P('<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>'),
     focus: P('<path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/><path d="M8 15c2-4 6-4 8-6"/>'),
+    target: P('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="0.6" fill="currentColor"/>'),
+    camera: P('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
+    instagram: '<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="ig-g" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#feda75"/><stop offset=".3" stop-color="#fa7e1e"/><stop offset=".6" stop-color="#d62976"/><stop offset=".85" stop-color="#962fbf"/><stop offset="1" stop-color="#4f5bd5"/></linearGradient></defs><g fill="none" stroke="url(#ig-g)" stroke-width="2.2"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/></g><circle cx="17.3" cy="6.7" r="1.2" fill="url(#ig-g)"/></svg>',
+    youtube: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="4.5" fill="#ff0033"/><path d="M10 9v6l5.2-3z" fill="#fff"/></svg>',
   };
+  // The three sections, in tab-bar order; home is the launcher that leads to them
+  const SECTIONS = [
+    { id: 'resorts', href: 'resorts.html', label: 'Resorts', icon: 'lift' },
+    { id: 'backcountry', href: 'backcountry.html', label: 'Backcountry', icon: 'mountain' },
+    { id: 'accuracy', href: 'scorecard.html', label: 'Accuracy', icon: 'target' },
+  ];
   // Weather glyphs for the forecast tables: one stroke style, readable at 20 px
   ICON.wx = {
     clear: P('<circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>'),
@@ -93,6 +87,14 @@
       if (parts && sub.scrollWidth > sub.clientWidth + 1) sub.classList.add('stack');
     };
     if (sub) { new MutationObserver(fit).observe(sub, { childList: true, subtree: true, characterData: true }); addEventListener('resize', fit); fit(); }
+    // Tab bar
+    const sec = document.body.dataset.sec;
+    if (sec) {
+      const nav = document.createElement('nav');
+      nav.className = 'tabbar'; nav.setAttribute('aria-label', 'Sections');
+      nav.innerHTML = SECTIONS.map(x => `<a href="${x.href}" data-sec="${x.id}"${x.id === sec ? ' aria-current="page"' : ''}>${ICON[x.icon]}<span>${x.label}</span></a>`).join('');
+      document.body.appendChild(nav);
+    }
     // No-signal bar
     const bar = document.createElement('div');
     bar.className = 'offline-bar'; bar.setAttribute('role', 'status');
@@ -101,5 +103,6 @@
     document.body.appendChild(bar);
     addEventListener('online', () => { bar.hidden = true; });
     addEventListener('offline', () => { bar.hidden = false; });
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   });
 })();

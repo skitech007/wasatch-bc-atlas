@@ -22,7 +22,7 @@ function cardBody(r) {
   if (!x) return '<div class="rc-wait" aria-busy="true"><div class="skeleton sk-line" style="width:60%"></div><div class="skeleton" style="height:92px"></div></div>';
   if (x.error) return `<div class="banner warn rc-wait">${ICON.alert}<div><b>Forecast unavailable</b>${esc(x.error)}</div></div>`;
   const { raw, b } = x;
-  return snowStrip(b.days, { last: snotelDaily(raw.data.snotel).at(-1) ?? null, station: r.snotel.name });
+  return snowStrip(b.days, { last: snotelDaily(raw.data.snotel).at(-1) ?? null });
 }
 
 function render() {
@@ -47,7 +47,7 @@ function render() {
 }
 
 async function load(force) {
-  $('status').textContent = 'Loading forecasts…';
+  $('status').textContent = 'Loading…';
   $('refresh').classList.add('spin');
   try { resorts = await loadResorts(); } catch (e) { $('status').textContent = `Couldn't load the resort list: ${e.message}`; $('refresh').classList.remove('spin'); return; }
   if (force) resorts.forEach(r => delete got[r.id]);
@@ -62,7 +62,7 @@ async function load(force) {
   const at = Math.min(...ok.map(r => got[r.id].raw.at));
   const saved = ok.some(r => got[r.id].raw.saved);
   $('refresh').classList.remove('spin');
-  $('status').innerHTML = ok.length ? `<span class="part">Cottonwoods &amp; Tahoe</span><span class="part">${saved ? 'saved' : 'updated'} ${new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${saved ? ", couldn't update" : ''}</span>` : 'Forecasts unavailable';
+  $('status').innerHTML = ok.length ? `${saved ? 'Saved' : 'Updated'} ${new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${saved ? ", couldn't update" : ''}` : 'Forecasts unavailable';
 }
 
 $('list').addEventListener('click', ev => {

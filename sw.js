@@ -3,14 +3,14 @@
 // Map tiles and map fonts go in a second cache, cache-first, so a tour viewed (or
 // saved with "Save for offline") at home still draws with no signal on the skin track. The app's own
 // terrain-class tiles (/tiles/) stay in the shell cache, so a rebuild replaces them.
-const CACHE = 'atlas-shell-v18';
+const CACHE = 'atlas-shell-v19';
 const TILES = 'atlas-tiles-v1';
 const NET_WAIT_MS = 3000;       // how long the app's own files wait for the network before the cache
 let slowUntil = 0;              // after one wait runs out, go straight to the cache for 30 s (the page, scripts
                                 // and data load one after another, so the waits would add up)
 const TILE_MAX = 12000;          // entries kept; the oldest go first past this
 const SHELL = [
-  './', 'index.html', 'home.css', 'home.js', 'backcountry.html', 'backcountry.css', 'app.css', 'app.js', 'dem.js', 'tile-worker.js',
+  './', 'index.html', 'home.css', 'backcountry.html', 'backcountry.css', 'app.css', 'app.js', 'dem.js', 'tile-worker.js',
   'risk.js', 'sun.js', 'avalanche.js', 'forecast.html', 'forecast.css', 'forecast.js', 'forecast-data.js', 'snow.js',
   'snowbars.js', 'theme.js', 'resorts.html', 'resorts.css', 'resorts.js', 'data/resorts.json',
   'scorecard.html', 'scorecard.js', 'badge.svg', 'alta-mountain.svg', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png',

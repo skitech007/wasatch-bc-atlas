@@ -1,4 +1,7 @@
-// Alta forecast scorecard: renders /api/scorecard, which the nightly worker (worker/index.js) builds.
+// Forecast Accuracy (the Alta scorecard): renders /api/scorecard, which the nightly worker
+// (worker/index.js) builds. How each column is scored is in the worker and the README; the page
+// shows the numbers only. ↺ marks a forecast rebuilt afterwards from archived model runs rather
+// than saved live that morning.
 
 const $ = id => document.getElementById(id);
 const f2 = v => v == null ? '<span class="muted">–</span>' : v.toFixed(2);
@@ -18,7 +21,7 @@ function renderWater(s) {
   });
   $('water').innerHTML = rows.length ? `<table class="mtable score">
     <thead><tr><th></th><th>Alta blend</th>${s.models.map(m => `<th>${m.name} <small>raw</small></th>`).join('')}<th>Blend bias</th></tr></thead>
-    <tbody>${rows.join('')}</tbody></table>` : `<p class="muted">No scored days yet. The first forecast saved is scored once that day has happened and SNOTEL reports it (usually the next morning).</p>`;
+    <tbody>${rows.join('')}</tbody></table>` : `<p class="muted">No scored days yet.</p>`;
 }
 
 function renderTemp(s) {
@@ -26,7 +29,7 @@ function renderTemp(s) {
     <td class="blendcol ${l.temp.hi <= l.temp.hiRaw ? 'best' : ''}">${f1(l.temp.hi)}°</td><td>${f1(l.temp.hiRaw)}°</td>
     <td class="blendcol ${l.temp.lo <= l.temp.loRaw ? 'best' : ''}">${f1(l.temp.lo)}°</td><td>${f1(l.temp.loRaw)}°</td></tr>`);
   $('temp').innerHTML = rows.length ? `<table class="mtable score">
-    <thead><tr><th></th><th>High, corrected</th><th>High, uncorrected</th><th>Low, corrected</th><th>Low, uncorrected</th></tr></thead>
+    <thead><tr><th></th><th>High</th><th>High <small>raw</small></th><th>Low</th><th>Low <small>raw</small></th></tr></thead>
     <tbody>${rows.join('')}</tbody></table>` : '<p class="muted">No scored days yet.</p>';
 }
 
@@ -49,18 +52,18 @@ function renderPeaks(s) {
   });
   const tRows = ls.filter(l => l.temp.sig != null).map(l => `<tr><th>${leadName(l.lead)}</th><td class="blendcol ${l.temp.sig <= l.temp.sigRaw ? 'best' : ''}">${pct(l.temp.sig)}</td><td>${pct(l.temp.sigRaw)}</td></tr>`);
   $('peaks').innerHTML = `
-    <h3 class="sub-h">Water: share of days with a significant error <span class="muted">(lower is better)</span></h3>
+    <h3 class="sub-h">Water: days 0.5"+ off</h3>
     <table class="mtable score"><thead><tr><th></th>${head}</tr></thead><tbody>${sigRows.join('')}</tbody></table>
-    <h3 class="sub-h">Water: share of days each was closest <span class="muted">(higher is better; dry days everyone got right are skipped)</span></h3>
+    <h3 class="sub-h">Water: days closest</h3>
     ${bestRows.length ? `<table class="mtable score"><thead><tr><th></th>${head}</tr></thead><tbody>${bestRows.join('')}</tbody></table>` : '<p class="muted">No wet days scored yet.</p>'}
-    <h3 class="sub-h">Temperature: share of days with the high or low more than 3°F off</h3>
-    <table class="mtable score"><thead><tr><th></th><th>Corrected</th><th>Uncorrected</th></tr></thead><tbody>${tRows.join('')}</tbody></table>`;
+    <h3 class="sub-h">Temperature: days 3°F+ off</h3>
+    <table class="mtable score"><thead><tr><th></th><th>Alta blend</th><th>Raw</th></tr></thead><tbody>${tRows.join('')}</tbody></table>`;
 }
 
 function renderRecent(s) {
-  const fc = f => f ? `${f.reconstructed ? '<span class="recon" title="Reconstructed">↺</span>' : ''}${f2(f.water)}" <small>${f1(f.snow)}" snow · ${r0(f.hi)}°/${r0(f.lo)}°</small>` : '<span class="muted">–</span>';
+  const fc = f => f ? `${f.reconstructed ? '<span class="recon" title="Rebuilt">↺</span>' : ''}${f2(f.water)}" <small>${f1(f.snow)}" snow · ${r0(f.hi)}°/${r0(f.lo)}°</small>` : '<span class="muted">–</span>';
   $('recent').innerHTML = s.recent.length ? `<table class="mtable score recent">
-    <thead><tr><th></th><th>Measured</th><th>Forecast 1 day out</th><th>3 days out</th><th>5 days out</th></tr></thead>
+    <thead><tr><th></th><th>Measured</th><th>1 day out</th><th>3 days out</th><th>5 days out</th></tr></thead>
     <tbody>${s.recent.map(o => `<tr><th>${day(o.date)}</th>
       <td class="blendcol">${f2(o.water)}" <small>+${o.depthGain ?? '–'}" depth · ${r0(o.hi)}°/${r0(o.lo)}°</small></td>
       <td>${fc(o.f1)}</td><td>${fc(o.f3)}</td><td>${fc(o.f5)}</td></tr>`).join('')}</tbody></table>`
@@ -69,25 +72,24 @@ function renderRecent(s) {
 
 function renderWind(s) {
   const w = s.wind;
-  if (!w) { $('wind').innerHTML = '<p class="muted">Not started yet: the first nightly run hasn\'t happened.</p>'; return; }
-  $('wind').innerHTML = `<p>${w.active
-    ? `<b>On.</b> Forecast wind ×${w.speed.toFixed(2)}, gusts ×${w.gust.toFixed(2)}, learned from ${w.days} days (${w.hours} hours) at ${w.station}.`
-    : `<b>Learning:</b> ${w.days} of ${w.needDays} days matched so far at ${w.station}${w.speed ? ` (running estimate: wind ×${w.speed.toFixed(2)}, gusts ×${(w.gust ?? 1).toFixed(2)})` : ''}. It switches on by itself at ${w.needDays} days.`}</p>`;
+  if (!w) { $('wind').innerHTML = '<p class="muted">Not started</p>'; return; }
+  const tile = (v, l) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`;
+  const st = w.station.split(' (')[0];   // "Hidden Peak (HDP), 11,000 ft" -> "Hidden Peak"
+  $('wind').innerHTML = `<div class="obs-tiles">${w.active
+    ? tile('On', st) + tile(`×${w.speed.toFixed(2)}`, 'wind') + tile(`×${w.gust.toFixed(2)}`, 'gusts') + tile(w.days, 'days')
+    : tile('Learning', st) + tile(`${w.days}/${w.needDays}`, 'days') + (w.speed ? tile(`×${w.speed.toFixed(2)}`, 'wind so far') : '')}</div>`;
 }
 
 (async () => {
   try {
     const r = await fetch('api/scorecard');
-    if (!r.ok) throw new Error(`${r.status}: the scorecard only runs on the deployed site`);
+    if (!r.ok) throw new Error(`${r.status}: only on the live site`);
     const s = await r.json();
-    // Short enough for a phone header; the day saving went live is in the reconstructed-days note
     $('status').innerHTML = s.since
-      ? `<span class="part">${s.snapshots} forecasts since ${day(s.since)}</span><span class="part">${s.snapshots - s.reconstructed} live, ${s.reconstructed} reconstructed ↺</span>`
+      ? `<span class="part">Alta · ${s.snapshots} forecasts since ${day(s.since)}</span>${s.reconstructed ? `<span class="part">${s.reconstructed} rebuilt ↺</span>` : ''}`
       : 'No forecasts saved yet';
-    if (s.liveSince) $('live-since').textContent = ` on ${day(s.liveSince)}`;
-    $('recon-note').hidden = !s.reconstructed;
     renderWater(s); renderTemp(s); renderPeaks(s); renderRecent(s); renderWind(s);
   } catch (e) {
-    $('status').innerHTML = `<span class="warn">Couldn't load the scorecard (${e.message}).</span>`;
+    $('status').innerHTML = `<span class="warn">Couldn't load (${e.message})</span>`;
   }
 })();

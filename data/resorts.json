@@ -8,7 +8,8 @@
     "tz": "api.weather.gov/points/<lat>,<lon> (timeZone); a resort without one is on America/Denver",
     "opening": "Ski Utah, '2026–27 Utah Ski Resort Opening Dates' (Oct 1, 2026), skiutah.com/blog/authors/yeti/utah-ski-resort-opening-dates/. Palisades Tahoe: ABC7 News, 'LIST: Tahoe ski resorts 2026-27 opening dates' (Aug 20, 2026), abc7news.com/post/list-tahoe-ski-resorts-2026-27-opening-dates/19704870/",
     "logo": "The resort's own site icon (apple-touch-icon or header logo), read 2026-11-01 (Palisades Tahoe 2026-11-13). Trademarks of each resort, so the files stay out of the repo (logos/ is git-ignored); without them the app shows initials",
-    "cams": "Each resort's own webcam page, read 2026-10-29 (Palisades Tahoe 2026-11-13). Brighton and Solitude publish their cams as YouTube live streams (titles from YouTube oEmbed); Alta's, Snowbird's and Palisades Tahoe's are pictures on their own sites, so the app links to those pages"
+    "cams": "Each resort's own webcam page, read 2026-10-29 (Palisades Tahoe 2026-11-13). Alta's (alta.com/weather) and Snowbird's (snowbird.com/the-mountain/webcams), read 2026-12-02, are still pictures the resorts publish, shown as they are and reloaded every minute: Alta's from its DigitalOcean and PrismCam feeds, Snowbird's from HDRelay. Brighton and Solitude publish YouTube live streams (titles from YouTube oEmbed). Palisades Tahoe's load inside its own page, so the app links there",
+    "instagram": "UDOT Cottonwoods (@udotcottonwoods), the Utah Department of Transportation's Little and Big Cottonwood Canyon road account; on Alta's page at Matt's request, 2026-12-02"
   },
   "resorts": [
     {
@@ -19,7 +20,17 @@
       "nws": "SLC/108,167",
       "opening": "2026-11-20",
       "site": "https://www.alta.com", "logo": "logos/alta.png",
-      "cams": { "page": "https://www.alta.com/weather", "label": "Alta's cams: snow stake (cleared 4 am and 4 pm), Baldy, Superior, Sugarloaf, Albion", "youtube": [] }
+      "instagram": "https://www.instagram.com/udotcottonwoods/",
+      "cams": { "page": "https://www.alta.com/weather", "youtube": [], "images": [
+        { "name": "Snow Stake", "src": "https://alta-webcams.sfo3.cdn.digitaloceanspaces.com/Collins_Snow_Stake.jpg" },
+        { "name": "Mount Baldy", "src": "https://app.prismcam.com/public/helpers/realtime_preview.php?c=88&s=720" },
+        { "name": "Mount Superior", "src": "https://alta-webcams.sfo3.cdn.digitaloceanspaces.com/Superior.jpg" },
+        { "name": "High Rustler", "src": "https://alta-webcams.sfo3.cdn.digitaloceanspaces.com/Highrustler.jpg" },
+        { "name": "Sugarloaf Peak", "src": "https://alta-webcams.sfo3.cdn.digitaloceanspaces.com/sugar_peak.jpg" },
+        { "name": "East Greeley", "src": "https://alta-webcams.sfo3.cdn.digitaloceanspaces.com/Greeley.jpg" },
+        { "name": "Albion Basin", "src": "https://app.prismcam.com/public/helpers/realtime_preview.php?c=65&s=720" },
+        { "name": "Salt Lake Valley", "src": "https://alta-webcams.sfo3.cdn.digitaloceanspaces.com/collins_dtc.jpg" }
+      ] }
     },
     {
       "id": "snowbird", "name": "Snowbird", "canyon": "Little Cottonwood",
@@ -29,7 +40,13 @@
       "nws": "SLC/107,166",
       "opening": "2026-11-27",
       "site": "https://www.snowbird.com", "logo": "logos/snowbird.png",
-      "cams": { "page": "https://www.snowbird.com/the-mountain/webcams/snowstake-webcam/", "label": "Snowbird's snow stake cam, plus Hidden Peak and the rest on its webcam page", "youtube": [] }
+      "cams": { "page": "https://www.snowbird.com/the-mountain/webcams/", "youtube": [], "images": [
+        { "name": "Snow Stake", "src": "https://img.hdrelay.com/frames/8611e276-7ee5-42c0-b8cd-d9e1890e1cd4/default/last.jpg" },
+        { "name": "Peruvian Gulch", "src": "https://img.hdrelay.com/frames/544432bd-3910-4888-aa9f-14b6f51a7eb5/default/last.jpg" },
+        { "name": "Mineral Basin", "src": "https://img.hdrelay.com/frames/5780754f-8da1-4223-ab8a-6755d84cbc10/default/last.jpg" },
+        { "name": "Little Cloud", "src": "https://img.hdrelay.com/frames/db2a69c5-66e9-4c48-a713-919eaf191fc1/default/last.jpg" },
+        { "name": "Tram Bullpen", "src": "https://img.hdrelay.com/frames/61b2490be101c00b9c48374f/default/last.jpg" }
+      ] }
     },
     {
       "id": "brighton", "name": "Brighton", "canyon": "Big Cottonwood",
@@ -39,7 +56,7 @@
       "nws": "SLC/110,166",
       "opening": null,
       "site": "https://www.brightonresort.com", "logo": "logos/brighton.png",
-      "cams": { "page": "https://www.brightonresort.com/conditions", "label": "All of Brighton's cams", "youtube": [
+      "cams": { "page": "https://www.brightonresort.com/conditions", "youtube": [
         { "id": "Zv8HYwaXjBg", "name": "Top of Crest" },
         { "id": "uZ24vqOWEkQ", "name": "Molly Greens view" },
         { "id": "N-d3MuOagLg", "name": "Milly Express" },
@@ -55,7 +72,7 @@
       "nws": "SLC/109,167",
       "opening": "2026-11-20",
       "site": "https://www.solitudemountain.com", "logo": "logos/solitude.svg",
-      "cams": { "page": "https://www.solitudemountain.com/mountain-and-village/webcams", "label": "All of Solitude's cams", "youtube": [
+      "cams": { "page": "https://www.solitudemountain.com/mountain-and-village/webcams", "youtube": [
         { "id": "lkEM6EC8NVA", "name": "Snow stake" },
         { "id": "ta-4QZbfMXc", "name": "Honeycomb Canyon" },
         { "id": "Lnznapxh2xM", "name": "Sunshine Bowl" },
@@ -72,7 +89,7 @@
       "nws": "REV/27,94",
       "opening": "2026-11-25",
       "site": "https://www.palisadestahoe.com", "logo": "logos/palisades.png",
-      "cams": { "page": "https://www.palisadestahoe.com/mountain-information/webcams", "label": "All of Palisades Tahoe's cams, Olympic Valley and Alpine Meadows", "youtube": [] }
+      "cams": { "page": "https://www.palisadestahoe.com/mountain-information/webcams", "youtube": [] }
     }
   ]
 }

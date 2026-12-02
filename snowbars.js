@@ -59,16 +59,16 @@ function snowBars(days, { max, marks = [5, 10], todayFirst = true, tipAttr = 'ti
 
 // The 15 days as a strip you swipe sideways, so each day gets a readable column and a phone shows
 // about a week at a time: the snow measured in the last 24 h, then each 5-day block with its total
-// over its bars. last: snotelDaily()'s latest day (leave it out to drop that box); station: its
-// SNOTEL's name. Call fitStrips() after putting one on the page.
-function snowStrip(days, { last, station, tipAttr = 'title' } = {}) {
+// over its bars. last: snotelDaily()'s latest day at the resort's SNOTEL (leave it out to drop that
+// box). Call fitStrips() after putting one on the page.
+function snowStrip(days, { last, tipAttr = 'title' } = {}) {
   const max = Math.max(4, ...days.map(d => d.snow || 0));
   const heads = [[0, 5, 'Next 1–5 days'], [5, 10, 'Days 6–10'], [10, 15, 'Days 11–15']].filter(([a]) => a < days.length).map(([a, z, label]) => {
     const ds = days.slice(a, z), tot = ds.reduce((s, d) => s + (d.snow || 0), 0);
     const short = ds.some(d => d.snow == null) ? '<sup title="Some models end before these days">*</sup>' : '';
     return `<div class="st-g${a ? ' wk' : ''}" style="grid-column:${a + 1} / span ${ds.length}"><span>${label}</span><b class="${Math.round(tot) >= 12 ? 'pow' : ''}">${Math.round(tot)}"${short}</b></div>`;
   }).join('');
-  const now = last === undefined ? '' : `<div class="st-now"><span>Last 24 h</span><b class="${last?.gain ? '' : 'dim'}">${last ? last.gain + '"' : '–'}</b><small>${station ? `${station} SNOTEL` : 'SNOTEL'}</small></div>`;
+  const now = last === undefined ? '' : `<div class="st-now"><span>Last 24 h</span><b class="${last?.gain ? '' : 'dim'}">${last ? last.gain + '"' : '–'}</b></div>`;
   return `<div class="strip"><div class="st-scroll"><div class="st-track">${now}<div class="st-days" style="--n:${days.length}"><div class="st-heads">${heads}</div>${snowBars(days, { max, tipAttr })}</div></div></div></div>`;
 }
 // Fade a strip's right edge while there are more days off screen to swipe to

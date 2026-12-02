@@ -3,9 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b0f14">
+  <meta name="theme-color" content="#05080d">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Backcountry · Wasatch BC Atlas</title>
+  <style>@view-transition{navigation:auto}</style>
   <script src="theme.js"></script>
   <link rel="stylesheet" href="lib/maplibre-gl-5.24.0.css">
   <link rel="icon" href="badge.svg" type="image/svg+xml">
@@ -14,7 +15,7 @@
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="backcountry.css">
 </head>
-<body class="bc">
+<body class="bc" data-sec="backcountry">
   <div id="map"></div>
   <div id="map-error" class="map-error" role="alert" hidden></div>
 
@@ -37,21 +38,16 @@
 
     <!-- ================= Tours ================= -->
     <section id="tab-tours" class="tab" role="tabpanel" aria-labelledby="t-tours">
-      <h3>Tours <span class="muted" id="tour-count"></span> <button type="button" class="info-btn" aria-label="About these lines" aria-expanded="false" aria-controls="tours-info">?</button></h3>
-      <div class="info-body" id="tours-info" hidden><p>Lines are <b>computed rough tracks</b>, not surveyed routes. They follow the lowest-angle way up the terrain between the trailhead and the objective, the way Cody Townsend sketches a route to gauge his day. Tap a tour for its guide: start, skin track, runs, slide history and sources.</p></div>
+      <h3>Tours <span class="muted" id="tour-count"></span></h3>
       <ul id="tour-list" class="tour-list"><li class="muted">Loading tours…</li></ul>
 
       <details>
         <summary>From your photos</summary>
-        <p class="title-info"><button type="button" class="info-btn" aria-label="About this list" aria-expanded="false" aria-controls="photos-info">?</button></p>
-        <div class="info-body" id="photos-info" hidden><p>Every route name in the onX screenshots, the Reddit comment and the White Cloud list, and the tour it's in.</p></div>
         <div id="photo-index" class="photo-index"></div>
       </details>
 
       <details>
         <summary>UAC rated routes <span class="muted" id="uac-count"></span></summary>
-        <p class="title-info"><button type="button" class="info-btn" aria-label="About these ratings" aria-expanded="false" aria-controls="uac-info">?</button></p>
-        <div class="info-body" id="uac-info" hidden><p>Ratings and stats are copied as published on each UAC route page.</p></div>
         <div class="seg small" id="rating-filter">
           <label><input type="checkbox" value="Green" checked> Green</label>
           <label><input type="checkbox" value="Yellow" checked> Yellow</label>
@@ -70,7 +66,7 @@
         <button id="clear-btn">Clear</button>
         <button id="pin-btn">Drop pin</button>
       </div>
-      <p class="hint" id="draw-hint" hidden>Tap the map to add points. Tap <b>Finish</b> when done (Enter or Esc on a keyboard).</p>
+      <p class="hint" id="draw-hint" hidden>Tap the map to add points</p>
       <div class="row pace-row">
         <label for="pace">Climbing pace</label>
         <select id="pace">
@@ -135,19 +131,17 @@
         </select>
         <input type="datetime-local" id="light-time" hidden aria-label="Sun time">
       </div>
-      <p class="title-info"><button type="button" class="info-btn" aria-label="About the light" aria-expanded="false" aria-controls="light-info">?</button></p>
-      <div class="info-body" id="light-info" hidden><p id="light-note">Maps light terrain from the northwest so ridges read correctly. In the northern hemisphere the real sun comes from the south, so pick <b>Real sun</b> to see which slopes are actually being warmed.</p></div>
+      <p class="hint" id="light-note"></p>
 
       <h3>Layers</h3>
-      <div class="row"><label><input type="checkbox" id="avypaths" checked> Mapped avalanche paths <span class="muted">(1989 survey)</span></label></div>
-      <div class="row"><label><input type="checkbox" id="ates"> Terrain class <span class="muted">(ATES, AutoATES method)</span></label></div>
+      <div class="row"><label><input type="checkbox" id="avypaths" checked> Avalanche paths</label></div>
+      <div class="row"><label><input type="checkbox" id="ates"> Terrain class <span class="muted">(ATES)</span></label></div>
       <div class="ates-key" id="ates-key" hidden><span><i style="background:#3fa34d"></i>Simple</span><span><i style="background:#2f6fdb"></i>Challenging</span><span><i style="background:#19191c;border:1px solid #666"></i>Complex</span><span><i style="background:#d0021b"></i>Extreme</span></div>
-      <div class="row"><label><input type="checkbox" id="runout"> Runout reach <span class="muted">(where slides from above can reach)</span></label></div>
+      <div class="row"><label><input type="checkbox" id="runout"> Runout reach</label></div>
       <div class="ates-key" id="runout-key" hidden><span><i style="background:#c43250"></i>Start zone</span><span><i style="background:#f08a24"></i>Typical reach</span><span><i style="background:#ffd682"></i>Big-event reach</span></div>
       <div class="row"><label><input type="checkbox" id="zones" checked> UAC forecast zones</label></div>
 
-      <h3>Terrain shading <button type="button" class="info-btn" aria-label="How accurate the slope is" aria-expanded="false" aria-controls="shading-info">?</button></h3>
-      <div class="info-body" id="shading-info" hidden><p>Slope comes from a ~10 m elevation model. It smooths out rolls and steps, so a mapped 28° slope can hold a 31° pitch. Check with an inclinometer.</p></div>
+      <h3>Terrain shading</h3>
       <div class="seg" role="radiogroup" aria-label="Terrain analysis mode">
         <label><input type="radio" name="mode" value="none"> Off</label>
         <label><input type="radio" name="mode" value="slope" checked> Slope</label>
@@ -162,8 +156,7 @@
       <div id="legend" class="legend"></div>
       <p class="hint" id="zoom-hint">Zoom in to see shading.</p>
 
-      <h3>Avalanche rose <button type="button" class="info-btn" aria-label="How to use the rose" aria-expanded="false" aria-controls="rose-info">?</button></h3>
-      <div class="info-body" id="rose-info" hidden><p>Copy today's danger rose from the <a href="https://utahavalanchecenter.org/forecast/salt-lake" target="_blank" rel="noopener">UAC Salt Lake forecast</a>, then pick <b>Rose match</b> to shade only steep slopes in the aspects and bands you tapped.</p></div>
+      <h3>Avalanche rose</h3>
       <div class="rose-wrap">
         <svg id="rose" viewBox="-110 -110 220 220" role="group" aria-label="Avalanche rose"></svg>
         <div class="rose-side">
@@ -177,40 +170,25 @@
             <button data-rose="north">NW–E</button>
             <button data-rose="upper">Upper</button>
           </div>
-          <p class="muted small">Rings: centre &gt;9,500′ · middle 8,000–9,500′ · outer &lt;8,000′ (UAC Salt Lake bands)</p>
+          <p class="muted small">Inner &gt;9,500′ · middle 8–9,500′ · outer &lt;8,000′</p>
         </div>
       </div>
 
-      <details>
-        <summary>Sources</summary>
-        <ul class="sources">
-          <li><b>Elevation:</b> <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">AWS Terrain Tiles</a> (USGS 3DEP in the US). Slope, aspect and route stats are calculated from these.</li>
-          <li><b>Terrain class and runout reach:</b> a simplified run of the <a href="https://github.com/AutoATES/AutoATES-v2.0" target="_blank" rel="noopener">AutoATES v2.0</a> method (Toft et al., 2024, <i>NHESS</i> 24:1779) with its default thresholds: start zones 28–60° under 50% tree canopy, energy-line runout at 18°, 24° and 33° alpha angles, then the AutoATES forest table. Tree canopy from <a href="https://data.fs.usda.gov/geodata/rastergateway/treecanopycover/" target="_blank" rel="noopener">USFS/NLCD Tree Canopy Cover 2025</a>. Not field-checked for the Wasatch: treat it as a guide, not a verdict.</li>
-          <li><b>Low-angle shading:</b> under 25° (the range Cody Townsend skis on high-danger days) and outside even the big-event (18°) runout reach. Only drawn where the terrain model covers (Millcreek to Alta).</li>
-          <li><b>Basemaps:</b> <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map" target="_blank" rel="noopener">USGS The National Map</a></li>
-          <li><b>Avalanche paths:</b> <a href="https://gis.utah.gov/products/sgid/geoscience/avalanche-paths/" target="_blank" rel="noopener">Utah SGID Avalanche Paths</a> (1989), State of Utah UPLAN copy, saved 2026-10-12.</li>
-          <li><b>Streams:</b> <a href="https://www.usgs.gov/national-hydrography" target="_blank" rel="noopener">USGS National Hydrography Dataset</a>, used to find creek-bed terrain traps.</li>
-          <li><b>Forecast zones:</b> <a href="https://gis.utah.gov/products/sgid/recreation/avalanche-center-forecast-zones/" target="_blank" rel="noopener">UGRC – UAC Forecast Zones</a></li>
-          <li><b>Danger ratings:</b> Utah Avalanche Center, via the <a href="https://avalanche.org" target="_blank" rel="noopener">avalanche.org</a> public API.</li>
-          <li><b>Route ratings:</b> <a href="https://utahavalanchecenter.org/education/selected-routes" target="_blank" rel="noopener">Utah Avalanche Center route ratings</a></li>
-          <li><b>Place names:</b> <a href="https://www.usgs.gov/tools/geographic-names-information-system-gnis" target="_blank" rel="noopener">USGS GNIS</a></li>
-        </ul>
-      </details>
     </section>
   </aside>
 
   <div id="avy-sheet" class="avy-sheet" role="dialog" aria-modal="true" aria-labelledby="avy-title" hidden>
     <div class="avy-inner">
       <header class="avy-head">
-        <h2 id="avy-title">Avalanche Risk <span class="muted">· UAC Salt Lake zone</span></h2>
-        <button id="avy-close" class="icon-btn" aria-label="Close">✕</button>
+        <h2 id="avy-title">Avalanche</h2>
+        <span class="muted">UAC · Salt Lake</span>
+        <button id="avy-close" class="icon-btn" aria-label="Close"><i data-icon="close"></i></button>
       </header>
-      <div class="seg avy-range" role="tablist" aria-label="Time range">
-        <button role="tab" data-range="day" aria-selected="true">Day</button>
-        <button role="tab" data-range="week" aria-selected="false">Week</button>
-        <button role="tab" data-range="month" aria-selected="false">Month</button>
-      </div>
-      <div id="avy-body" class="avy-body"><p class="muted">Loading…</p></div>
+      <div id="avy-body" class="avy-body"><div class="skeleton" style="height:120px"></div></div>
+      <section class="avy-video" aria-label="Utah Avalanche Center videos">
+        <div class="avy-vhead"><span class="yt-mark"><i data-icon="youtube"></i></span><b>UAC videos</b><a id="uac-yt-link" target="_blank" rel="noopener">YouTube <i data-icon="external"></i></a></div>
+        <div class="yt-frame" id="uac-yt"></div>
+      </section>
     </div>
   </div>
 

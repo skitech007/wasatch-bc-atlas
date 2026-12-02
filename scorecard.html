@@ -3,53 +3,48 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b0f14">
-  <title>Scorecard · Wasatch BC Atlas</title>
+  <meta name="theme-color" content="#05080d">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Forecast Accuracy · Wasatch BC Atlas</title>
   <link rel="icon" href="badge.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <style>@view-transition{navigation:auto}</style>
   <script src="theme.js"></script>
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="forecast.css">
 </head>
-<body class="page fc">
+<body class="page fc sc" data-sec="accuracy">
   <header class="topbar">
-    <a href="forecast.html?r=alta" class="icon-btn" aria-label="Back to the Alta forecast"><i data-icon="back"></i></a>
-    <div class="topbar-title"><div><h1>Scorecard</h1><p class="sub" id="status">Loading…</p></div></div>
+    <a href="./" class="icon-btn" aria-label="Home"><i data-icon="back"></i></a>
+    <div class="topbar-title"><div><h1 style="view-transition-name: title-accuracy">Forecast Accuracy</h1><p class="sub" id="status">Loading…</p></div></div>
     <div class="topbar-actions"><button class="icon-btn" data-theme-toggle aria-label="Glare mode"></button></div>
   </header>
 
   <main class="page-main">
-    <p class="lede">How the Alta forecast has done against what the Atwater SNOTEL measured.</p>
-
-    <div class="card recon-note" id="recon-note" hidden><p class="title-info"><b>↺ Some days are reconstructed</b> <button type="button" class="info-btn" aria-label="What reconstructed means" aria-expanded="false" aria-controls="recon-info">?</button></p><div class="info-body" id="recon-info" hidden><p>Forecasts before the nightly job started<span id="live-since"></span> were rebuilt afterwards: the same forecast code, run as of each past morning on what each model actually forecast then (Open-Meteo's archive of past model runs). Three differences from a live forecast: the storm direction comes from what the 700 mb wind actually did rather than what was forecast, which flatters the reconstruction slightly; the snow ratio uses only the 9,895 ft temperature; and there's no wind. Anything marked ↺ is reconstructed; everything else was saved live that morning.</p></div></div>
     <section class="card">
-      <h2>Water: average miss by how far ahead <span class="muted">· inches of melted snow per day, vs the Atwater gauge</span> <button type="button" class="info-btn" aria-label="How this is scored" aria-expanded="false" aria-controls="water-info">?</button></h2>
-      <div class="info-body" id="water-info" hidden><p>Each morning the worker saves the forecast for the next 7 days. Once a day has happened, each saved forecast for it is compared with what the Atwater SNOTEL (8,750 ft, in Alta) measured. "Alta blend" is this site's corrected forecast; the model columns are each model as other apps show it, uncorrected. Lower is better; the best in each row is highlighted.</p></div>
+      <div class="card-head"><h2>Water</h2><span class="muted">avg miss per day</span></div>
       <div id="water" class="scroll-x"></div>
-      
     </section>
 
     <section class="card">
-      <h2>Temperature: average miss <span class="muted">· °F at Atwater</span> <button type="button" class="info-btn" aria-label="How this is scored" aria-expanded="false" aria-controls="temp-info">?</button></h2>
-      <div class="info-body" id="temp-info" hidden><p>Daily high and low, corrected blend vs the same blend without the temperature correction. "Measured" is the warmest and coldest of Atwater's on-the-hour readings, the same sampling as the hourly forecast; SNOTEL's own daily high, which catches brief peaks between hours, runs about 1°F warmer.</p></div>
+      <div class="card-head"><h2>Temperature</h2><span class="muted">avg miss</span></div>
       <div id="temp" class="scroll-x"></div>
-      
     </section>
 
     <section class="card">
-      <h2>Scored the PEAKS way <span class="muted">· the tests OpenSnow used for PEAKS 2.0</span> <button type="button" class="info-btn" aria-label="How this is scored" aria-expanded="false" aria-controls="peaks-info">?</button></h2>
-      <div class="info-body" id="peaks-info" hidden><p>OpenSnow's PEAKS 2.0 announcement (Oct 2026) scored models three ways: average miss (the tables above), the share of "significant errors", and how often each model was the best. Significant error here, as theirs: water more than 0.5" off, a miss (0.1"+ fell, under 0.02" forecast) or a false alarm (0.1"+ forecast, under 0.02" fell); temperature more than 3°F off on the high or low.</p></div>
+      <div class="card-head"><h2>Big misses</h2></div>
       <div id="peaks" class="scroll-x"></div>
-      
     </section>
 
     <section class="card">
-      <h2>Day by day</h2>
+      <div class="card-head"><h2>Day by day</h2></div>
       <div id="recent" class="scroll-x"></div>
     </section>
 
     <section class="card">
-      <h2>Wind correction <button type="button" class="info-btn" aria-label="How this is learned" aria-expanded="false" aria-controls="wind-info">?</button></h2>
-      <div class="info-body" id="wind-info" hidden><p>No SNOTEL near Alta measures wind, and the NWS only keeps about a week of station history, so the worker saves Hidden Peak's readings every night and compares them with the wind it forecast 1–7 days earlier. Hidden Peak is an exposed ridgetop, so the corrected wind reads as upper-mountain wind.</p></div>
+      <div class="card-head"><h2>Wind correction</h2></div>
       <div id="wind"></div>
     </section>
   </main>

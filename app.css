@@ -3,26 +3,29 @@
    Dark is the default; [data-theme="glare"] is a high-contrast light theme for sun on snow. */
 :root {
   /* surfaces, back to front */
-  --bg: #0b0f14;
-  --surface: #121921;
-  --surface-2: #18212b;
-  --surface-3: #212c38;
-  --surface-4: #2b3846;
-  --line: #263240;
-  --line-strong: #3a4858;
-  --text: #eef2f6;
-  --muted: #9aa8b6;
-  --faint: #6f7d8c;
-  --accent: #5fb3ff;
+  --bg: #05080d;
+  --surface: #0b1118;
+  --surface-2: #101822;
+  --surface-3: #18222e;
+  --surface-4: #223040;
+  --line: #1d2834;
+  --line-strong: #344453;
+  --text: #f1f5f9;
+  --muted: #98a6b5;
+  --faint: #66768a;
+  --accent: #6cb6ff;
   --accent-ink: #04101c;
-  --accent-soft: rgba(95, 179, 255, 0.14);
+  --accent-soft: rgba(108, 182, 255, 0.14);
   --warn: #ffb067;
   --danger: #ff6b5e;
   --ok: #4cc38a;
-  --shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  --card-shine: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --glass: rgba(14, 21, 30, 0.72);
+  --glass-line: rgba(255, 255, 255, 0.08);
   --scrim: rgba(5, 8, 12, 0.6);
   /* legacy names, kept so older selectors follow the theme */
-  --panel: rgba(18, 25, 33, 0.94);
+  --panel: rgba(13, 19, 27, 0.92);
   --card: var(--surface-2);
   --btn: var(--surface-3);
   --btn-hover: var(--surface-4);
@@ -32,9 +35,11 @@
   /* spacing (px): 4 / 8 / 12 / 16 / 24 / 32 */
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
   /* radii */
-  --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-pill: 999px;
+  --r-sm: 8px; --r-md: 14px; --r-lg: 20px; --r-pill: 999px;
   --radius: var(--r-sm);
   --tap: 44px;   /* minimum touch target, gloves */
+  --nav-space: calc(env(safe-area-inset-bottom) + 86px);   /* room the tab bar takes at the bottom */
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
   font-size: 15px;
   line-height: 1.4;
@@ -61,6 +66,9 @@
   --shadow: 0 6px 20px rgba(10, 20, 30, 0.14);
   --scrim: rgba(10, 16, 24, 0.45);
   --panel: rgba(255, 255, 255, 0.97);
+  --card-shine: none;
+  --glass: rgba(255, 255, 255, 0.9);
+  --glass-line: #8d9aa8;
   color-scheme: light;
 }
 :root[data-theme="glare"] .card, :root[data-theme="glare"] .rcard, :root[data-theme="glare"] .snow,
@@ -101,22 +109,6 @@ summary { cursor: pointer; font-weight: 600; padding: 4px 0; list-style-position
 .muted { color: var(--muted); font-weight: 400; }
 .small { font-size: 12px; }
 .hint { color: var(--muted); font-size: 12px; line-height: 1.45; margin: 6px 0; }
-/* "?" for explanations (theme.js): a small circle that opens its text in place. The visible circle is
-   18 px; the padding keeps the tap target near 32 px without pushing the layout around. */
-.info-btn { display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; margin: -7px -7px -7px 0; box-sizing: content-box;
-  border: 7px solid transparent; background-clip: padding-box; border-radius: 50%; vertical-align: middle; cursor: pointer;
-  font-family: inherit; font-size: 11px; font-weight: 700; line-height: 1; color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--line-strong); background-color: transparent; }
-.info-btn:hover, .info-btn[aria-expanded="true"] { color: var(--text); box-shadow: inset 0 0 0 1.5px var(--muted); }
-.info-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -5px; }
-.info-body { margin: var(--sp-2) 0 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--surface-3);
-  color: var(--muted); font-size: 12px; line-height: 1.5; font-weight: 400; text-align: left; }
-.info-body p { margin: 0 0 var(--sp-2); }
-.info-body p:last-child { margin-bottom: 0; }
-.info-body .hint { margin: 0 0 var(--sp-2); }
-.title-info { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0; }
-.title-info h2 { margin: 0; }
-.foot .title-info { justify-content: space-between; }
-
 .seg { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
 .seg label {
   display: inline-flex; align-items: center; gap: 4px;
@@ -281,8 +273,10 @@ a { text-underline-offset: 2px; }
 .num, .tnum { font-variant-numeric: tabular-nums; }
 
 /* page shell for the content pages (home, resorts, forecast, scorecard) */
-.page { min-height: 100%; height: auto; background: var(--bg); }
+.page { min-height: 100%; height: auto; background: radial-gradient(140% 55% at 50% -12%, #10243a 0%, rgba(16, 36, 58, 0) 62%) no-repeat, var(--bg); }
+:root[data-theme="glare"] .page { background: var(--bg); }
 .page-main { max-width: 760px; margin: 0 auto; padding: var(--sp-3) var(--sp-4) calc(var(--sp-6) + env(safe-area-inset-bottom)); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
+body[data-sec] .page-main { padding-bottom: calc(var(--nav-space) + var(--sp-4)); }
 
 /* top bar: back, title, actions. Sticky, blurred, the same on every page */
 .topbar {
@@ -295,7 +289,7 @@ a { text-underline-offset: 2px; }
 }
 .topbar-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-3); }
 .topbar-title > div { min-width: 0; }
-.topbar h1 { margin: 0; font-size: var(--fs-lg); font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topbar h1 { margin: 0; font-family: var(--font-display); font-size: var(--fs-xl); font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topbar .sub { margin: 1px 0 0; font-size: var(--fs-xs); line-height: 1.3; color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 /* subtitles built from parts (theme.js): "a · b" on one line, or one part per line when that won't fit */
 .topbar .sub.parts { display: block; white-space: nowrap; }
@@ -330,9 +324,10 @@ svg.ic { width: 1em; height: 1em; vertical-align: -0.15em; fill: none; stroke: c
 :root[data-theme="glare"] .rbadge { box-shadow: 0 0 0 1px var(--line-strong); }   /* a white tile on a white card needs an edge */
 
 /* cards and sections */
-.card { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-4); min-width: 0; }
+.card { background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), rgba(255, 255, 255, 0) 120px), var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-4); min-width: 0; box-shadow: var(--card-shine), 0 8px 24px rgba(0, 0, 0, 0.22); }
+:root[data-theme="glare"] .card { background: var(--surface-2); box-shadow: none; }
 .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); margin: 0 0 var(--sp-3); }
-.card-head h2, .card > h2 { font-size: var(--fs-md); font-weight: 700; margin: 0; letter-spacing: -0.005em; }
+.card-head h2, .card > h2 { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 750; margin: 0; letter-spacing: -0.015em; }
 .card-head .muted, .card > h2 .muted { font-size: var(--fs-xs); font-weight: 500; }
 .eyebrow { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 var(--sp-1); }
 
@@ -365,6 +360,7 @@ svg.ic { width: 1em; height: 1em; vertical-align: -0.15em; fill: none; stroke: c
 .offline-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 12px); z-index: 60; display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: var(--r-pill); background: #1d2630; color: #fff; border: 1px solid var(--line-strong); font-size: var(--fs-sm); font-weight: 600; box-shadow: var(--shadow); white-space: nowrap; }
 .offline-bar[hidden] { display: none; }
 .offline-bar i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+body[data-sec] .offline-bar { bottom: calc(var(--nav-space) + 8px); }
 .bc .offline-bar { bottom: auto; top: calc(env(safe-area-inset-top) + 64px); }
 
 /* footnote */
@@ -375,3 +371,35 @@ svg.ic { width: 1em; height: 1em; vertical-align: -0.15em; fill: none; stroke: c
 :root[data-theme="glare"] { --c-none: #b9c3ce; }
 :root[data-theme="glare"] .snow-chip.t-snow { background: #1f6fd1; }
 :root[data-theme="glare"] .sb-col.today .sb-d b { color: var(--accent); }
+
+/* ============ Tab bar: Resorts, Backcountry, Accuracy (theme.js adds it to every page but home) ============ */
+.tabbar {
+  position: fixed; z-index: 30; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 10px); transform: translateX(-50%);
+  width: min(440px, calc(100% - 24px)); display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 6px;
+  border-radius: 26px; background: var(--glass); border: 1px solid var(--glass-line);
+  backdrop-filter: blur(22px) saturate(1.7); -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.5), var(--card-shine);
+  view-transition-name: tabbar;
+}
+.tabbar a {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 54px; border-radius: 20px;
+  color: var(--muted); text-decoration: none; font-size: 11px; font-weight: 700; letter-spacing: 0.01em;
+  transition: color 0.2s, background-color 0.2s, transform 0.15s; -webkit-tap-highlight-color: transparent;
+}
+.tabbar a svg { width: 24px; height: 24px; }
+.tabbar a:active { transform: scale(0.94); }
+.tabbar a[aria-current="page"] { color: var(--accent); background: var(--accent-soft); }
+:root[data-theme="glare"] .tabbar a[aria-current="page"] { color: #fff; background: #05080c; }
+
+/* ============ Page transitions (Safari 18.2+, Chrome 126+; elsewhere pages just load) ============
+   The opt-in, @view-transition { navigation: auto }, sits in a <style> at the top of each page's head:
+   Chrome checks it the moment the new page first draws, and from here (a linked sheet, read after
+   theme.js) it was sometimes too late and the transition was dropped. */
+::view-transition-old(root) { animation: 0.2s ease both vt-out; }
+::view-transition-new(root) { animation: 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both vt-in; }
+::view-transition-group(tabbar) { animation-duration: 0s; }
+@keyframes vt-out { to { opacity: 0; transform: scale(0.985); } }
+@keyframes vt-in { from { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+}

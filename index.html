@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b0f14">
+  <meta name="theme-color" content="#05080d">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="BC Atlas">
@@ -11,72 +11,32 @@
   <link rel="icon" href="badge.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="manifest" href="manifest.webmanifest">
+  <style>@view-transition{navigation:auto}</style>
   <script src="theme.js"></script>
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="home.css">
 </head>
 <body class="page home">
-  <header class="topbar">
-    <div class="topbar-title">
-      <img src="badge.svg" alt="" class="brand-mark">
-      <div><h1>Wasatch BC Atlas</h1><p class="sub">Cottonwood Canyons</p></div>
-    </div>
-    <div class="topbar-actions">
-      <button class="icon-btn" data-theme-toggle aria-label="Glare mode"></button>
-      <button class="icon-btn" id="refresh" aria-label="Refresh forecast"><i data-icon="refresh"></i></button>
-    </div>
-  </header>
-
-  <main class="page-main">
-    <a id="avy" class="avy-row" href="backcountry.html#avalanche" aria-label="Avalanche danger, Salt Lake zone">
-      <span class="avy-dot" aria-hidden="true"></span>
-      <span class="avy-text"><span class="eyebrow">Avalanche · UAC Salt&nbsp;Lake</span><b id="avy-name">Checking…</b></span>
-      <i data-icon="chev" class="chev"></i>
+  <h1 class="sr-only">Wasatch BC Atlas</h1>
+  <nav class="launch" aria-label="Sections">
+    <a href="resorts.html" class="tile resorts">
+      <svg class="ridge" viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true"><path d="M0 118 42 92l30 15 40-42 38 32 42-44 38 38 42-50 38 42 40-18 50 30v105H0z"/><path d="M0 160l52-30 38 20 50-36 50 30 50-26 50 32 50-26 60 28v48H0z"/></svg>
+      <span class="glyph"><i data-icon="lift"></i></span>
+      <span class="tile-title">Resorts</span>
+      <span class="go"><i data-icon="chev"></i></span>
     </a>
-
-    <section class="card snow" aria-labelledby="snow-h">
-      <div class="card-head">
-        <div class="title-info"><h2 id="snow-h">Alta · next 15 days</h2><button type="button" class="info-btn" aria-label="About this chart" aria-expanded="false" aria-controls="snow-info">?</button></div>
-        <span class="muted" id="status">Loading…</span>
-      </div>
-      <div class="info-body" id="snow-info" hidden><p>Each day runs 6 pm the night before to 6 pm. Last 24&nbsp;h is the rise in snow depth at the Alta SNOTEL. Snow is a blend of the NBM, ECMWF, GFS, GEM and NWS forecasts; tap Full forecast to see each model and how the blend is made.</p></div>
-      <div class="chart" id="chart" role="img" aria-label="Daily snow forecast for Alta, next 15 days"><div class="skeleton sk-block"></div></div>
-      <div class="chart-foot">
-        <div id="legend"></div>
-        <a href="forecast.html?r=alta" class="more">Full forecast<i data-icon="chev"></i></a>
-      </div>
-      <div id="snow-error"></div>
-    </section>
-
-    <section class="cards">
-      <div class="mini-card" id="storm"><h2 class="eyebrow">Next storm</h2><div class="skeleton sk-line" style="width:70%"></div><div class="skeleton sk-line"></div></div>
-      <div class="mini-card" id="today"><h2 class="eyebrow">Today at Alta</h2><div class="skeleton sk-line" style="width:60%"></div><div class="skeleton sk-line"></div></div>
-    </section>
-
-    <nav class="doors" aria-label="Sections">
-      <a href="backcountry.html" class="door bc">
-        <span class="door-icon"><i data-icon="mountain"></i></span>
-        <span class="door-text"><b>Backcountry</b><small>3D map · tours · avalanche risk</small></span>
-        <i data-icon="chev" class="chev"></i>
-      </a>
-      <a href="resorts.html" class="door resort">
-        <span class="door-icon"><i data-icon="lift"></i></span>
-        <span class="door-text"><b>Resorts</b><small>Alta, Snowbird, Brighton, Solitude, Palisades</small></span>
-        <i data-icon="chev" class="chev"></i>
-      </a>
-      <a href="scorecard.html" class="door score">
-        <span class="door-icon"><i data-icon="chart"></i></span>
-        <span class="door-text"><b>Scorecard</b><small>How accurate the Alta forecast has been</small></span>
-        <i data-icon="chev" class="chev"></i>
-      </a>
-    </nav>
-
-  </main>
-
-  <script src="snow.js"></script>
-  <script src="forecast-data.js"></script>
-  <script src="snowbars.js"></script>
-  <script src="avalanche.js"></script>
-  <script src="home.js"></script>
+    <a href="backcountry.html" class="tile backcountry">
+      <svg class="ridge" viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true"><path d="M0 110 50 80l26 18 46-50 36 34 40-30 44 44 40-56 44 40 34-12 40 26v106H0z"/><path d="M0 158l46-24 42 22 48-40 46 30 54-30 46 34 52-28 66 34v44H0z"/></svg>
+      <span class="glyph"><i data-icon="mountain"></i></span>
+      <span class="tile-title">Backcountry</span>
+      <span class="go"><i data-icon="chev"></i></span>
+    </a>
+    <a href="scorecard.html" class="tile accuracy">
+      <svg class="ridge" viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true"><path d="M0 122 36 98l34 18 44-38 40 30 36-40 42 36 46-46 40 36 36-14 46 26v112H0z"/><path d="M0 162l48-26 40 18 54-34 44 28 52-28 50 30 48-24 64 30v44H0z"/></svg>
+      <span class="glyph"><i data-icon="target"></i></span>
+      <span class="tile-title">Forecast Accuracy</span>
+      <span class="go"><i data-icon="chev"></i></span>
+    </a>
+  </nav>
 </body>
 </html>

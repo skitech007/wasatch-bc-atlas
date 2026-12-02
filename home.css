@@ -1,55 +1,52 @@
-/* Home: avalanche row, Alta 15-day snow, next storm + today, then the doors. Builds on app.css. */
-.home .page-main { gap: var(--sp-3); }
-
-.avy-row {
-  display: flex; align-items: center; gap: var(--sp-3); min-height: 60px; padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-2);
-  border-radius: var(--r-lg); text-decoration: none; color: var(--text); background: var(--surface-2); border: 1px solid var(--line);
+/* Home: the launcher. Three tiles, one per section, filling the screen. Builds on app.css. */
+.home { min-height: 100dvh; overflow-x: hidden; }
+.launch {
+  min-height: 100dvh; max-width: 760px; margin: 0 auto; box-sizing: border-box;
+  display: grid; grid-template-rows: repeat(3, minmax(150px, 1fr)); gap: 14px;
+  padding: calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 14px);
 }
-.avy-dot { flex: 0 0 44px; height: 44px; border-radius: var(--r-md); display: grid; place-items: center; font-size: var(--fs-xl); font-weight: 800; background: var(--surface-3); color: var(--muted); }
-.avy-text { flex: 1; min-width: 0; }
-.avy-text .eyebrow { margin: 0; }
-.avy-text b { display: block; font-size: var(--fs-md); }
-.avy-text small { display: block; font-size: var(--fs-xs); color: var(--muted); }
-.chev { color: var(--faint); display: inline-grid; }
-.chev svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-
-.snow .card-head .muted { white-space: nowrap; }
-/* landscape chart: wider than tall, never stretched to fill a tall phone */
-.chart { --sb-h: clamp(150px, 34vw, 220px); }
-.chart-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-top: var(--sp-3); flex-wrap: wrap; }
-.more { display: inline-flex; align-items: center; gap: 2px; font-size: var(--fs-sm); font-weight: 700; text-decoration: none; min-height: var(--tap); }
-.more svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-#snow-error:empty { display: none; }
-#snow-error { margin-top: var(--sp-3); }
-
-.cards { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
-.mini-card { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-3) var(--sp-4); min-width: 0; }
-.mini-card .big { font-size: var(--fs-2xl); font-weight: 780; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.mini-card .big small { font-size: var(--fs-sm); color: var(--muted); font-weight: 600; letter-spacing: 0; }
-.mini-card p { margin: var(--sp-1) 0 0; font-size: var(--fs-sm); color: var(--muted); line-height: 1.4; }
-.mini-card p b { color: var(--text); font-weight: 650; }
-.mini-card .pow { color: var(--c-pow); }
-.mini-card a { font-weight: 600; }
-
-.doors { display: grid; gap: var(--sp-2); }
-.door {
-  display: flex; align-items: center; gap: var(--sp-3); text-decoration: none; color: var(--text); min-height: 68px;
-  background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-3);
+.tile {
+  position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: flex-end; gap: var(--sp-3);
+  padding: 24px; border-radius: 30px; color: #fff; text-decoration: none; -webkit-tap-highlight-color: transparent;
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.18s;
+  animation: tile-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
-.door:hover, .door:focus-visible { background: var(--surface-3); }
-.door-icon { flex: 0 0 44px; height: 44px; border-radius: var(--r-md); display: grid; place-items: center; color: #fff; }
-.door-icon svg { width: 24px; height: 24px; }
-.door.bc .door-icon { background: #2f6b43; }
-.door.resort .door-icon { background: #2c5a94; }
-.door.score .door-icon { background: #5b4bb0; }
-.door-text { flex: 1; min-width: 0; }
-.door-text b { display: block; font-size: var(--fs-lg); }
-.door-text small { display: block; color: var(--muted); font-size: var(--fs-xs); line-height: 1.35; }
+.tile:nth-child(2) { animation-delay: 0.07s; }
+.tile:nth-child(3) { animation-delay: 0.14s; }
+.tile:hover { box-shadow: 0 26px 60px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.28); }
+.tile:active { transform: scale(0.975); }
+.tile:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+@keyframes tile-in { from { opacity: 0; transform: translateY(18px) scale(0.98); } }
+@media (prefers-reduced-motion: reduce) { .tile { animation: none; transition: none; } }
 
-@media (min-width: 640px) {
-  .doors { grid-template-columns: repeat(3, 1fr); }
+.tile.resorts { background: radial-gradient(120% 95% at 100% 0%, rgba(125, 200, 255, 0.85) 0%, rgba(125, 200, 255, 0) 55%), linear-gradient(155deg, #0a2f63 0%, #1458b8 55%, #2a8be8 100%); }
+.tile.backcountry { background: radial-gradient(120% 95% at 100% 0%, rgba(120, 236, 190, 0.8) 0%, rgba(120, 236, 190, 0) 55%), linear-gradient(155deg, #04352a 0%, #0a7352 55%, #17a673 100%); }
+.tile.accuracy { background: radial-gradient(120% 95% at 100% 0%, rgba(206, 190, 255, 0.85) 0%, rgba(206, 190, 255, 0) 55%), linear-gradient(155deg, #23115c 0%, #5338c8 55%, #8467f0 100%); }
+
+/* the Wasatch skyline, two layers, along the bottom of each tile */
+.ridge { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 68%; z-index: -1; }
+.ridge path:first-child { fill: rgba(255, 255, 255, 0.12); }
+.ridge path:last-child { fill: rgba(0, 0, 0, 0.22); }
+
+.glyph {
+  position: absolute; top: 20px; left: 22px; width: 54px; height: 54px; border-radius: 18px; display: grid; place-items: center;
+  background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
 }
-@media (max-width: 360px) {
-  .cards { grid-template-columns: 1fr; }
+.glyph i, .go i { display: grid; }
+.glyph svg { width: 30px; height: 30px; }
+.tile-title { flex: 1; min-width: 0; font-family: var(--font-display); font-size: clamp(30px, 8.6vw, 44px); font-weight: 800; line-height: 1.02; letter-spacing: -0.035em; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.25); }
+.go { flex: 0 0 46px; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.2); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3); }
+.go svg { width: 22px; height: 22px; stroke-width: 2.6; }
+.tile svg:not(.ridge) { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* each tile's title turns into its page's title on the way in */
+.tile.resorts .tile-title { view-transition-name: title-resorts; }
+.tile.backcountry .tile-title { view-transition-name: title-backcountry; }
+.tile.accuracy .tile-title { view-transition-name: title-accuracy; }
+
+@media (min-width: 820px) and (min-aspect-ratio: 4/3) {
+  .launch { max-width: 1180px; grid-template-rows: none; grid-template-columns: repeat(3, 1fr); align-content: center; min-height: 100dvh; }
+  .tile { min-height: min(72dvh, 560px); }
 }
-.nw { white-space: nowrap; }   /* keeps a label with its value, e.g. "snow level 9,200′" */

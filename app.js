@@ -511,7 +511,7 @@ function applyLight() {
   if (mode === 'map') {
     map.setPaintProperty('hillshade', 'hillshade-illumination-anchor', 'viewport');
     map.setPaintProperty('hillshade', 'hillshade-illumination-direction', 335);
-    note.innerHTML = 'Maps light terrain from the northwest so ridges read correctly. In the northern hemisphere the real sun comes from the south, so pick <b>Real sun</b> to see which slopes are actually being warmed.';
+    note.textContent = '';
     return;
   }
   const when = mode === 'now' ? new Date() : new Date(document.getElementById('light-time').value);
@@ -521,9 +521,8 @@ function applyLight() {
   map.setPaintProperty('hillshade', 'hillshade-illumination-direction', Math.round(sun.azimuth));
   try { map.setPaintProperty('hillshade', 'hillshade-illumination-altitude', Math.max(1, Math.round(sun.altitude))); } catch { /* older style spec */ }
   const t = when.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
-  note.innerHTML = sun.altitude <= 0
-    ? `${t}: the sun is below the horizon. Shading shows where it set.`
-    : `${t}: sun ${Math.round(sun.altitude)}° up, from the ${ASPECTS[sectorOf(sun.azimuth)]} (${Math.round(sun.azimuth)}°). Bright slopes are the ones it is warming. Position from the US Naval Observatory's approximate formula.`;
+  // Sun position: US Naval Observatory approximate formula (sun.js)
+  note.textContent = sun.altitude <= 0 ? `${t}: sun down` : `${t}: sun ${Math.round(sun.altitude)}° up, from the ${ASPECTS[sectorOf(sun.azimuth)]}`;
 }
 
 function applyLayerToggles() {
@@ -734,7 +733,8 @@ async function updateRoute() {
 
   // ---- checks, the way Cody Townsend works through a plan ----
   const checks = [];
-  const add = (level, title, body, src) => checks.push(`<div class="check ${level}"><b>${title}${src ? ` ${infoTip(src, 'Where this comes from')}` : ''}</b>${body}</div>`);
+  // src: where each rule comes from; kept here in the code, not shown on screen
+  const add = (level, title, body, src) => checks.push(`<div class="check ${level}"><b>${title}</b>${body}</div>`);
   add('info', `Your day: about ${hm(hours)} up`, `${fmt(gain * FT)} ft at ${fmt(pace)} ft/hr. Leave at ${document.getElementById('start-time').value || '07:00'}, top around <b style="display:inline">${topStr}</b>.`,
     "Add time for route-finding, transitions and the exit. Cody Townsend's rule of thumb: vertical ÷ your hourly pace.");
 
@@ -1074,19 +1074,17 @@ async function renderGuide() {
   const dn = Object.entries(byName);
   const deaths = dn.length ? `<li>WBSkiing marks ${p.deaths_near.length} avalanche-death location${p.deaths_near.length > 1 ? 's' : ''} within 300 m of this line or its runs: ${esc(dn.map(([n, g]) => `${n}${g.n > 1 ? ` (${g.n} entries)` : ''}, ${g.m} m away`).join('; '))}. Marked † on the map. ${srcLinks(['wbs-db'], p)}</li>` : '';
   const used = [...new Set([...(p.notes || []), ...(p.warn || [])].flatMap(n => n.src).concat((p.runs || []).map(r => r.src), (p.slides || []).map(s => s.src), (p.published || []).map(x => x.src), p.start ? [p.start.src] : []))];
-  const seen = Object.entries(p.seen || {}).filter(([, v]) => v.length).map(([k, v]) => `${SEEN_LABEL[k]}: ${v.map(x => `“${esc(x)}”`).join(', ')}`).join(' · ');
   el.innerHTML = `
-    <div class="guide-head">${uacChip(p)}${seenChips(p.seen)}<span class="muted">${esc(AREA_NAME[p.area] || p.area)}</span>${seen ? ` ${infoTip(`<p>In your photos as ${seen}</p>`, 'Where this tour came from')}` : ''}</div>
+    <div class="guide-head">${uacChip(p)}${seenChips(p.seen)}<span class="muted">${esc(AREA_NAME[p.area] || p.area)}</span></div>
 
     <div id="guide-status"></div>
-    <div class="offline-row"><button id="save-offline" class="cta">${(() => { const o = store.get('offline', {})[p.id]; return o ? `Saved for offline ${new Date(o.at).toLocaleDateString([], { month: 'short', day: 'numeric' })} · ${fmt(o.tiles)} tiles${o.missing ? ` (${o.missing} failed)` : ''} · save again` : 'Save this tour\'s map for offline'; })()}</button>
- ${infoTip('<p>Downloads the topo, elevation and terrain-class tiles around the line and its runs, so the map, slope shading and route checks work with no signal. Forecasts and avalanche data still need a connection.</p>', 'What this saves')}</div>
+    <div class="offline-row"><button id="save-offline" class="cta">${(() => { const o = store.get('offline', {})[p.id]; return o ? `Saved for offline ${new Date(o.at).toLocaleDateString([], { month: 'short', day: 'numeric' })} · ${fmt(o.tiles)} tiles${o.missing ? ` (${o.missing} failed)` : ''} · save again` : 'Save this tour\'s map for offline'; })()}</button></div>
     <details open><summary>Getting there</summary>${start}
       <table class="mini"><tr><th></th><th>Climb</th><th>Distance</th></tr>${pub}<tr><td>${lineSrc}</td><td>≈${fmt(a.gain_ft)} ft</td><td>≈${fmt(a.distance_mi, 1)} mi</td></tr></table>
       ${p.notes?.length ? `<ul class="guide-list">${items(p.notes)}</ul>` : ''}</details>
     ${p.warn?.length || deaths ? `<details open><summary>Watch out</summary><ul class="guide-list warn">${items(p.warn)}${deaths}</ul></details>` : ''}
-    ${runs ? `<details open><summary>Runs <span class="muted">(${p.runs.length})</span></summary><p class="title-info">${infoTip('<p>Rating, slope and aspect as the source lists them; “map here” is measured within 40 m of the listed point, which can sit mid-run.</p>', 'About these runs')}</p><ul class="guide-list runs">${runs}</ul></details>` : ''}
-    ${slides ? `<details open><summary>Slides reported to UAC <span class="muted">(${p.slides.length})</span></summary><p class="title-info">${infoTip(`<p>Reports read for this tour, not every slide on record. ${srcLinks(['uac-list'], p)}</p>`, 'About these slides')}</p><table class="mini slides"><tr><th>Date</th><th>Where</th><th>Trigger</th><th>Size</th><th>Aspect</th><th></th></tr>${slides}</table></details>` : ''}
+    ${runs ? `<details open><summary>Runs <span class="muted">(${p.runs.length})</span></summary><ul class="guide-list runs">${runs}</ul></details>` : ''}
+    ${slides ? `<details open><summary>Slides reported to UAC <span class="muted">(${p.slides.length})</span></summary><table class="mini slides"><tr><th>Date</th><th>Where</th><th>Trigger</th><th>Size</th><th>Aspect</th><th></th></tr>${slides}</table></details>` : ''}
     <details><summary>Sources <span class="muted">(${used.length})</span></summary><ul class="guide-list">${used.map(k => {
       const s = state.tours.sources[k] || (k === 'uac-route' ? { title: `UAC route rating: ${p.uac}`, url: uac?.routes.find(r => r.name === p.uac)?.url } : { title: k });
       return `<li>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a>` : esc(s.title)}</li>`;
