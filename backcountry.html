@@ -32,148 +32,59 @@
     <button class="sheet-handle" id="sheet-handle" aria-label="Expand or collapse the panel"><span></span></button>
     <nav class="tabs" role="tablist" aria-label="Panels">
       <button role="tab" id="t-tours" data-tab="tours" aria-selected="true" aria-controls="tab-tours">Tours</button>
-      <button role="tab" id="t-plan" data-tab="plan" aria-selected="false" aria-controls="tab-plan">Plan</button>
+      <button role="tab" id="t-plan" data-tab="plan" aria-selected="false" aria-controls="tab-plan">Tour</button>
       <button role="tab" id="t-map" data-tab="map" aria-selected="false" aria-controls="tab-map">Map</button>
     </nav>
 
     <!-- ================= Tours ================= -->
     <section id="tab-tours" class="tab" role="tabpanel" aria-labelledby="t-tours">
-      <h3>Tours <span class="muted" id="tour-count"></span></h3>
       <ul id="tour-list" class="tour-list"><li class="muted">Loading tours…</li></ul>
-
-      <details>
-        <summary>From your photos</summary>
-        <div id="photo-index" class="photo-index"></div>
-      </details>
-
-      <details>
-        <summary>UAC rated routes <span class="muted" id="uac-count"></span></summary>
-        <div class="seg small" id="rating-filter">
-          <label><input type="checkbox" value="Green" checked> Green</label>
-          <label><input type="checkbox" value="Yellow" checked> Yellow</label>
-          <label><input type="checkbox" value="Orange" checked> Orange</label>
-          <label><input type="checkbox" value="Red" checked> Red</label>
-        </div>
-        <ul id="uac-list" class="uac-list"></ul>
-      </details>
     </section>
 
     <!-- ================= Plan ================= -->
     <section id="tab-plan" class="tab" role="tabpanel" aria-labelledby="t-plan" hidden>
-      <div class="btns">
-        <button id="draw-btn" class="primary">Draw route</button>
-        <button id="undo-btn">Undo</button>
-        <button id="clear-btn">Clear</button>
-        <button id="pin-btn">Drop pin</button>
+      <div id="tc-empty" class="tc-empty"><i data-icon="mountain"></i><span>Tap a tour line</span></div>
+      <div id="tc" hidden>
+        <div class="tc-head"><h3 id="tc-name"></h3><span id="tc-chip"></span></div>
+        <div id="tc-status"></div>
+        <div id="route-stats" class="tc-stats"></div>
+        <div class="tc-actions">
+          <button class="tc-act go" data-act="start" aria-pressed="false"><i data-icon="play"></i><span>Start tour</span></button>
+          <button class="tc-act" data-act="past" aria-pressed="false"><i data-icon="history"></i><span>Past tours</span></button>
+          <button class="tc-act" data-act="learn" aria-pressed="false"><i data-icon="info"></i><span>Learn more</span></button>
+        </div>
+        <div id="tc-rec" class="tc-pane" hidden></div>
+        <div id="tc-past" class="tc-pane" hidden></div>
+        <div id="tc-learn" class="tc-pane" hidden>
+          <details open><summary>Profile</summary><div id="profile" class="profile"></div></details>
+          <details><summary>Hazards</summary><div id="route-checks" class="checks"></div></details>
+          <div id="tour-guide" class="guide"></div>
+        </div>
+        <div class="offline-row"><button id="save-offline" class="cta"><i data-icon="save"></i><span></span></button></div>
       </div>
-      <p class="hint" id="draw-hint" hidden>Tap the map to add points</p>
-      <div class="row pace-row">
-        <label for="pace">Climbing pace</label>
-        <select id="pace">
-          <option value="700">700 ft/hr</option>
-          <option value="1000" selected>1,000 ft/hr</option>
-          <option value="1300">1,300 ft/hr</option>
-          <option value="1600">1,600 ft/hr</option>
-        </select>
-        <label for="start-time">Start</label>
-        <input type="time" id="start-time" value="07:00">
-      </div>
-      <div id="route-name" class="route-name" hidden></div>
-      <button id="guide-jump" class="linkish guide-jump" hidden>Tour guide: start, skin track, runs, slides ↓</button>
-      <div id="route-stats" class="stats"></div>
-      <div id="profile" class="profile"></div>
-      <div id="route-checks" class="checks"></div>
-      <div id="tour-guide" class="guide"></div>
-
-      <details class="checklist">
-        <summary>Before you go <span class="muted">· Cody Townsend's routine</span></summary>
-        <ul>
-          <li><label><input type="checkbox"> Read the whole UAC forecast: discussion, history, recent observations, not only the rating.</label></li>
-          <li><label><input type="checkbox"> Gauge the day: vertical ÷ your hourly pace. Set a start time and a turnaround time.</label></li>
-          <li><label><input type="checkbox"> Find the overhead hazard: avalanche paths above the route and how long you'll be under them.</label></li>
-          <li><label><input type="checkbox"> Is there a longer, harder way that's safer? Cody takes it.</label></li>
-          <li><label><input type="checkbox"> Climb what you ski only if it doesn't keep you exposed longer.</label></li>
-          <li><label><input type="checkbox"> Know your exits and the places that are hard to escape (creek beds, gullies).</label></li>
-          <li><label><input type="checkbox"> Bring an inclinometer. Map slope can't see a 31° roll inside a "30°" slope.</label></li>
-          <li><label><input type="checkbox"> Drop waypoints only in safe spots, for travelling in the dark.</label></li>
-          <li><label><input type="checkbox"> Check your goal bias: does the plan still make sense if you don't summit?</label></li>
-        </ul>
-      </details>
-
-      <div class="btns">
-        <label class="btn-like">Import GPX<input type="file" id="gpx-in" accept=".gpx,application/gpx+xml" hidden></label>
-        <button id="gpx-out">Export GPX</button>
-      </div>
-      <ul id="pin-list" class="pin-list"></ul>
     </section>
 
     <!-- ================= Map ================= -->
     <section id="tab-map" class="tab" role="tabpanel" aria-labelledby="t-map" hidden>
-      <div class="row">
-        <label for="basemap">Basemap</label>
-        <select id="basemap">
-          <option value="topo">USGS Topo</option>
-          <option value="imagerytopo">USGS Imagery + Topo</option>
-          <option value="imagery">USGS Imagery</option>
-        </select>
-      </div>
-      <div class="row">
-        <label><input type="checkbox" id="terrain3d" checked> 3D</label>
-        <input type="range" id="exag" min="1" max="2.5" step="0.1" value="1.4" aria-label="Terrain exaggeration">
-        <output id="exag-out">1.4×</output>
-      </div>
-      <div class="row">
-        <label><input type="checkbox" id="hillshade" checked> Hillshade</label>
-        <select id="light" aria-label="Hillshade light">
-          <option value="map">Map style (lit from NW)</option>
-          <option value="now">Real sun, now</option>
-          <option value="time">Real sun at…</option>
-        </select>
-        <input type="datetime-local" id="light-time" hidden aria-label="Sun time">
-      </div>
-      <p class="hint" id="light-note"></p>
-
-      <h3>Layers</h3>
-      <div class="row"><label><input type="checkbox" id="avypaths" checked> Avalanche paths</label></div>
-      <div class="row"><label><input type="checkbox" id="ates"> Terrain class <span class="muted">(ATES)</span></label></div>
-      <div class="ates-key" id="ates-key" hidden><span><i style="background:#3fa34d"></i>Simple</span><span><i style="background:#2f6fdb"></i>Challenging</span><span><i style="background:#19191c;border:1px solid #666"></i>Complex</span><span><i style="background:#d0021b"></i>Extreme</span></div>
-      <div class="row"><label><input type="checkbox" id="runout"> Runout reach</label></div>
-      <div class="ates-key" id="runout-key" hidden><span><i style="background:#c43250"></i>Start zone</span><span><i style="background:#f08a24"></i>Typical reach</span><span><i style="background:#ffd682"></i>Big-event reach</span></div>
-      <div class="row"><label><input type="checkbox" id="zones" checked> UAC forecast zones</label></div>
-
-      <h3>Terrain shading</h3>
-      <div class="seg" role="radiogroup" aria-label="Terrain analysis mode">
-        <label><input type="radio" name="mode" value="none"> Off</label>
-        <label><input type="radio" name="mode" value="slope" checked> Slope</label>
-        <label><input type="radio" name="mode" value="aspect"> Aspect</label>
-        <label><input type="radio" name="mode" value="match"> Rose match</label>
-        <label><input type="radio" name="mode" value="safe"> Low-angle</label>
-      </div>
-      <div class="row">
-        <label for="opacity">Opacity</label>
-        <input type="range" id="opacity" min="0.2" max="1" step="0.05" value="0.6">
+      <h3>Shading</h3>
+      <div class="chips" role="radiogroup" aria-label="Terrain shading">
+        <button role="radio" data-mode="none">Off</button><button role="radio" data-mode="slope">Slope</button><button role="radio" data-mode="aspect">Aspect</button><button role="radio" data-mode="match">Rose</button><button role="radio" data-mode="safe">Low-angle</button>
       </div>
       <div id="legend" class="legend"></div>
-      <p class="hint" id="zoom-hint">Zoom in to see shading.</p>
 
-      <h3>Avalanche rose</h3>
-      <div class="rose-wrap">
-        <svg id="rose" viewBox="-110 -110 220 220" role="group" aria-label="Avalanche rose"></svg>
-        <div class="rose-side">
-          <div class="row">
-            <label for="minslope">Min slope</label>
-            <input type="number" id="minslope" min="20" max="50" step="1" value="30"><span>°</span>
-          </div>
-          <div class="btns">
-            <button data-rose="all">All</button>
-            <button data-rose="none">Clear</button>
-            <button data-rose="north">NW–E</button>
-            <button data-rose="upper">Upper</button>
-          </div>
-          <p class="muted small">Inner &gt;9,500′ · middle 8–9,500′ · outer &lt;8,000′</p>
-        </div>
+      <h3>Layers</h3>
+      <div class="chips" aria-label="Layers">
+        <button data-layer="avypaths" aria-pressed="true">Slide paths</button><button data-layer="ates" aria-pressed="false">ATES</button><button data-layer="runout" aria-pressed="false">Runout</button><button data-layer="zones" aria-pressed="true">UAC zones</button>
       </div>
+      <div class="ates-key" id="ates-key" hidden><span><i style="background:#3fa34d"></i>Simple</span><span><i style="background:#2f6fdb"></i>Challenging</span><span><i style="background:#19191c;border:1px solid #666"></i>Complex</span><span><i style="background:#d0021b"></i>Extreme</span></div>
+      <div class="ates-key" id="runout-key" hidden><span><i style="background:#c43250"></i>Start zone</span><span><i style="background:#f08a24"></i>Typical reach</span><span><i style="background:#ffd682"></i>Big-event reach</span></div>
 
+      <h3>Avalanche rose <span class="muted" id="rose-count"></span></h3>
+      <svg id="rose" class="rose" viewBox="-124 -124 248 248" role="group" aria-label="Avalanche rose"></svg>
+      <div class="rose-bar">
+        <div class="stepper" aria-label="Min slope"><button id="ms-down" aria-label="Lower min slope">−</button><output id="minslope">30°</output><button id="ms-up" aria-label="Raise min slope">+</button></div>
+        <button data-rose="all">All</button><button data-rose="none">Clear</button>
+      </div>
     </section>
   </aside>
 
@@ -199,7 +110,6 @@
   <script src="snow.js"></script>
   <script src="forecast-data.js"></script>
   <script src="avalanche.js"></script>
-  <script src="sun.js"></script>
   <script src="app.js"></script>
   <script src="risk.js"></script>
 </body>

@@ -15,10 +15,9 @@ Then open http://localhost:8080.
 - `index.html`, `home.css`: home screen, three tiles: Resorts, Backcountry, Forecast Accuracy. Every other page has a tab bar for the same three (`theme.js`), and pages cross-fade where the browser supports view transitions
 - `resorts.html`, `resorts.css`, `resorts.js`: the four Cottonwood resorts as cards (last 24 h, 15-day bars, next storm, opening day); starred ones sort first, each opens its forecast
 - `snowbars.js`: the daily snow bars shared by home, resorts and forecast pages, coloured by what falls (snow, mix, rain, 6"+ day)
-- `backcountry.html`, `backcountry.css`, `app.css`: the 3D map; phone bottom sheet with Tours / Plan / Map tabs
-- `app.js`: map, layers, avalanche rose, route drawing, Cody Townsend-style route checks, tours and their guides, pins, GPX
+- `backcountry.html`, `backcountry.css`, `app.css`: the 3D map; phone bottom sheet with Tours / Tour / Map tabs
+- `app.js`: map, layers, avalanche rose, tours, and the tour card (distance, gain, time, high point; Start tour records your GPS track on the phone, Past tours lists those recordings, Learn more folds the profile, hazard numbers, runs, UAC slides and sources)
 - `risk.js`, `avalanche.js`: the Avalanche sheet (today's UAC rating, the last 7 days, four red-flag numbers, UAC's YouTube videos) and its red-flag thresholds
-- `sun.js`: sun position for real-sun hillshading
 - `tools/terrain_wasatch.py`: AutoATES-method terrain class and runout reach tiles (`tiles/runout/`), the tours (`data/tours.geojson`, from `tools/tours.json`: computed lines, map slope/aspect at each named run, avalanche-death locations nearby) and NHD streams. Needs `tools/requirements.txt`
 - `manifest.webmanifest`, `sw.js`, `icon-*.png`: add-to-home-screen app and offline shell
 - `dem.js`: terrain maths shared by the page and workers (Terrarium decode, Horn slope/aspect)
@@ -82,7 +81,7 @@ No invented data. Every number comes from one of these sources:
 | Access status | Alta uphill travel (alta.com, live); Mill Creek road (Salt Lake County 3/15/2026 update, Trails Utah) |
 | Streams (terrain traps) | USGS National Hydrography Dataset, large-scale flowlines |
 | Route-planning rules of thumb | Cody Townsend's route-planning talk: vertical ÷ hourly pace, overhead hazard time, creek-bed traps, low-angle terrain (~20–25°) with nothing above on high-danger days, map slope misses micro-features |
-| Sun position | US Naval Observatory approximate solar coordinates |
+| Recorded tours | Your phone's GPS (browser Geolocation API) while the app is open; climb from the 3DEP elevation under each fix with a 5 m dead band; kept only on the phone (localStorage) |
 
 ## How the snow forecast is made
 

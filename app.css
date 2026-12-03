@@ -130,14 +130,6 @@ button.active { background: #ffcf4a; color: #1d1600; border-color: #ffcf4a; }
 .legend { display: grid; grid-template-columns: 14px 1fr; gap: 3px 8px; font-size: 12px; align-items: center; }
 .legend i { width: 14px; height: 14px; border-radius: 3px; display: block; }
 
-.rose-wrap { display: flex; gap: 10px; align-items: flex-start; }
-#rose { width: 150px; height: 150px; flex: 0 0 150px; }
-#rose path { stroke: var(--bg); stroke-width: 1.5; cursor: pointer; fill: #2a3440; }
-#rose path.on { fill: #e2492f; }
-#rose path:hover { opacity: 0.8; }
-#rose text { fill: var(--muted); font-size: 12px; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
-.rose-side { flex: 1; min-width: 0; }
-.rose-side .btns button { padding: 4px 8px; font-size: 12px; }
 
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
 .stats:empty { display: none; }

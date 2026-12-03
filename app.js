@@ -118,21 +118,15 @@ const state = {
   minSlope: store.get('minSlope', 30),
   route: store.get('route', []),
   routeName: store.get('routeName', null),
-  pins: store.get('pins', []),
   tours: null,
   streams: null,
-  drawing: false,
-  pinning: false,
   avyPaths: null,
   zones: null,
 };
 
 /* ---------- map ---------- */
-const BASEMAPS = {
-  topo: `${USGS}/USGSTopo/MapServer/tile/{z}/{y}/{x}`,
-  imagerytopo: `${USGS}/USGSImageryTopo/MapServer/tile/{z}/{y}/{x}`,
-  imagery: `${USGS}/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}`,
-};
+const BASEMAP = `${USGS}/USGSTopo/MapServer/tile/{z}/{y}/{x}`;
+const TERRAIN_EXAG = 1.4, ANALYSIS_OPACITY = 0.6;
 
 let map;
 try { map = new maplibregl.Map({
@@ -148,7 +142,7 @@ try { map = new maplibregl.Map({
     version: 8,
     glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
     sources: {
-      base: { type: 'raster', tiles: [BASEMAPS.topo], tileSize: 256, maxzoom: 16, attribution: '<a href="https://www.usgs.gov/programs/national-geospatial-program/national-map" target="_blank">USGS The National Map</a>' },
+      base: { type: 'raster', tiles: [BASEMAP], tileSize: 256, maxzoom: 16, attribution: '<a href="https://www.usgs.gov/programs/national-geospatial-program/national-map" target="_blank">USGS The National Map</a>' },
       dem: { type: 'raster-dem', tiles: [DEM_URL], encoding: 'terrarium', tileSize: 256, maxzoom: DEM_MAX_Z, attribution: '<a href="https://registry.opendata.aws/terrain-tiles/" target="_blank">AWS Terrain Tiles / USGS 3DEP</a>' },
       demhs: { type: 'raster-dem', tiles: [DEM_URL], encoding: 'terrarium', tileSize: 256, maxzoom: DEM_MAX_Z },
     },
@@ -216,7 +210,7 @@ function applyFocus(on) {
   for (const [id, [prop, v]] of Object.entries(FOCUS_FADE)) {
     if (!map.getLayer(id)) continue;
     if (on) map.setPaintProperty(id, prop, v);
-    else if (id === 'analysis') map.setPaintProperty(id, prop, +document.getElementById('opacity').value);
+    else if (id === 'analysis') map.setPaintProperty(id, prop, ANALYSIS_OPACITY);
     else map.setPaintProperty(id, prop, { ates: 0.55, runout: 0.55, 'avy-line': 0.85, 'zones-line': 0.8, hillshade: 0.35, base: 0 }[id] ?? null);
   }
   if (!on && map.getLayer('avy-fill')) map.setPaintProperty('avy-fill', 'fill-opacity', ['case', ['boolean', ['feature-state', 'hover'], false], 0.35, 0.14]);
@@ -228,10 +222,10 @@ function analysisTiles() {
 }
 
 map.once('style.load', async () => {
-  map.setTerrain({ source: 'dem', exaggeration: +document.getElementById('exag').value });
+  map.setTerrain({ source: 'dem', exaggeration: TERRAIN_EXAG });
 
   map.addSource('analysis', { type: 'raster', tiles: analysisTiles(), tileSize: 256, minzoom: 11, maxzoom: DEM_MAX_Z });
-  map.addLayer({ id: 'analysis', type: 'raster', source: 'analysis', paint: { 'raster-opacity': 0.6, 'raster-fade-duration': 0, 'raster-resampling': 'nearest' } });
+  map.addLayer({ id: 'analysis', type: 'raster', source: 'analysis', paint: { 'raster-opacity': ANALYSIS_OPACITY, 'raster-fade-duration': 0, 'raster-resampling': 'nearest' } });
   // Avalanche terrain tiles from tools/terrain_wasatch.py (zooms 11–14, over-zoomed above)
   for (const id of ['ates', 'runout']) {
     map.addSource(id, { type: 'raster', tiles: [`wbca://${id}/{z}/{x}/{y}`], tileSize: 256, minzoom: RUNOUT_MIN_Z, maxzoom: RUNOUT_MAX_Z });
@@ -278,13 +272,16 @@ map.once('style.load', async () => {
   map.addSource('route', { type: 'geojson', data: routeGeoJSON() });
   map.addLayer({ id: 'route-casing', type: 'line', source: 'route', filter: ['==', '$type', 'LineString'], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#0b0f14', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 7, 15, 11] } });
   map.addLayer({ id: 'route-line', type: 'line', source: 'route', filter: ['==', '$type', 'LineString'], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#ffcf4a', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3.5, 15, 6] } });
-  map.addLayer({ id: 'route-pts', type: 'circle', source: 'route', filter: ['==', '$type', 'Point'], paint: { 'circle-radius': 4, 'circle-color': '#ffcf4a', 'circle-stroke-color': '#0b0f14', 'circle-stroke-width': 1.5 } });
+  // a recorded track (Start tour, or one picked from Past tours) and where you are while recording
+  map.addSource('track', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addLayer({ id: 'track-casing', type: 'line', source: 'track', filter: ['==', '$type', 'LineString'], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#1a0420', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 6, 15, 10] } });
+  map.addLayer({ id: 'track-line', type: 'line', source: 'track', filter: ['==', '$type', 'LineString'], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#ff5ad1', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3, 15, 5] } });
+  map.addLayer({ id: 'track-me', type: 'circle', source: 'track', filter: ['==', '$type', 'Point'], paint: { 'circle-radius': 7, 'circle-color': '#ff5ad1', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2.5 } });
 
   bindUI();
   applyLayerToggles();
   refreshAnalysis();
   renderLegend();
-  renderPins();
   updateRoute();
   loadUacRoutes();
   loadTours();
@@ -300,7 +297,6 @@ map.once('style.load', async () => {
 /* hover / click on avalanche paths and zones */
 let hoverId = null;
 map.on('mousemove', 'avy-fill', e => {
-  if (state.drawing || state.pinning) return;
   map.getCanvas().style.cursor = 'pointer';
   const id = e.features[0].id;
   if (hoverId !== null && hoverId !== id) map.setFeatureState({ source: 'avy', id: hoverId }, { hover: false });
@@ -308,14 +304,12 @@ map.on('mousemove', 'avy-fill', e => {
   map.setFeatureState({ source: 'avy', id }, { hover: true });
 });
 map.on('mouseleave', 'avy-fill', () => {
-  if (!state.drawing && !state.pinning) map.getCanvas().style.cursor = '';
+  map.getCanvas().style.cursor = '';
   if (hoverId !== null) map.setFeatureState({ source: 'avy', id: hoverId }, { hover: false });
   hoverId = null;
 });
 
 map.on('click', e => {
-  if (state.drawing) { addRoutePoint([e.lngLat.lng, e.lngLat.lat]); return; }
-  if (state.pinning) { addPin(e.lngLat); return; }
   const tourHit = map.getLayer('tours-hit') && map.queryRenderedFeatures([[e.point.x - 8, e.point.y - 8], [e.point.x + 8, e.point.y + 8]], { layers: ['tours-pin', 'tours-hit'] })[0];
   if (tourHit) { selectTour(tourHit.properties.id); return; }
   const feats = map.queryRenderedFeatures(e.point, { layers: ['avy-fill', 'zones-line'].filter(l => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none') });
@@ -369,7 +363,6 @@ map.on('moveend', () => {
   store.set('zoom', +map.getZoom().toFixed(2));
   store.set('pitch', +map.getPitch().toFixed(1));
   store.set('bearing', +map.getBearing().toFixed(1));
-  document.getElementById('zoom-hint').hidden = map.getZoom() >= 11 || state.mode === 'none';
 });
 
 /* ---------- UI ---------- */
@@ -379,83 +372,27 @@ function bindUI() {
   bindSheet();
   document.querySelectorAll('.tabs [role=tab]').forEach(b => b.onclick = () => openTab(b.dataset.tab));
   openTab(store.get('tab', 'tours'), false);
-  $('guide-jump').onclick = () => {
-    const tab = $('tab-plan');
-    if ($('panel').dataset.state === 'peek') setSheet('half');
-    tab.scrollTo({ top: $('tour-guide').offsetTop - 8, behavior: 'smooth' });
-  };
 
-  $('pace').value = String(store.get('pace', 1000));
-  $('pace').onchange = () => { store.set('pace', +$('pace').value); updateRoute(); renderTours(); };
-  $('start-time').value = store.get('startTime', '07:00');
-  $('start-time').onchange = () => { store.set('startTime', $('start-time').value); updateRoute(); };
-
-  $('light').value = store.get('light', 'map');
-  $('light-time').value = store.get('lightTime', localDateTimeValue(new Date()));
-  $('light').onchange = () => { store.set('light', $('light').value); applyLight(); };
-  $('light-time').onchange = () => { store.set('lightTime', $('light-time').value); applyLight(); };
-  applyLight();
-  setInterval(() => { if ($('light').value === 'now') applyLight(); }, 5 * 60e3);
-
-  $('basemap').value = store.get('basemap', 'topo');
-  $('basemap').onchange = () => { store.set('basemap', $('basemap').value); map.getSource('base').setTiles([BASEMAPS[$('basemap').value]]); };
-  map.getSource('base').setTiles([BASEMAPS[$('basemap').value]]);
-
-  $('exag').oninput = () => {
-    $('exag-out').textContent = (+$('exag').value).toFixed(1) + '×';
-    if ($('terrain3d').checked) map.setTerrain({ source: 'dem', exaggeration: +$('exag').value });
-  };
-  $('terrain3d').onchange = () => {
-    map.setTerrain($('terrain3d').checked ? { source: 'dem', exaggeration: +$('exag').value } : null);
-    if (!$('terrain3d').checked) map.easeTo({ pitch: 0 });
-  };
-  ['hillshade', 'avypaths', 'zones', 'ates', 'runout'].forEach(id => {
-    $(id).checked = store.get('layer.' + id, $(id).checked);
-    $(id).onchange = () => { store.set('layer.' + id, $(id).checked); applyLayerToggles(); };
+  // shading and layers: chips
+  document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+  setMode(state.mode);
+  document.querySelectorAll('[data-layer]').forEach(b => {
+    b.setAttribute('aria-pressed', String(store.get('layer.' + b.dataset.layer, b.getAttribute('aria-pressed') === 'true')));
+    b.onclick = () => { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on)); store.set('layer.' + b.dataset.layer, on); applyLayerToggles(); };
   });
-
-  document.querySelectorAll('input[name=mode]').forEach(r => {
-    r.checked = r.value === state.mode;
-    r.onchange = () => { state.mode = r.value; store.set('mode', state.mode); refreshAnalysis(); };
-  });
-  $('opacity').oninput = () => { if (state.focus) applyFocus(false); map.setPaintProperty('analysis', 'raster-opacity', +$('opacity').value); };
   const fb = $('focus-btn');
   if (fb) fb.onclick = () => applyFocus(!state.focus);
   applyFocus(store.get('focus', false));
 
-  $('minslope').value = state.minSlope;
-  $('minslope').onchange = () => {
-    state.minSlope = Math.min(50, Math.max(20, +$('minslope').value || 30));
-    $('minslope').value = state.minSlope;
-    store.set('minSlope', state.minSlope); refreshAnalysis();
-  };
+  // rose: min slope stepper, All / Clear
+  const slope = d => { state.minSlope = Math.min(50, Math.max(20, state.minSlope + d)); $('minslope').textContent = `${state.minSlope}°`; store.set('minSlope', state.minSlope); refreshAnalysis(); updateRoute(); };
+  $('minslope').textContent = `${state.minSlope}°`;
+  $('ms-down').onclick = () => slope(-1);
+  $('ms-up').onclick = () => slope(1);
   buildRose();
-  document.querySelectorAll('[data-rose]').forEach(b => b.onclick = () => {
-    const k = b.dataset.rose;
-    if (k === 'all') state.mask = 0xffffff;
-    if (k === 'none') state.mask = 0;
-    if (k === 'north') { state.mask = 0; for (let band = 0; band < 3; band++) for (const s of [7, 0, 1, 2]) state.mask |= 1 << (band * 8 + s); }
-    if (k === 'upper') state.mask = 0xff << 16;
-    roseChanged();
-  });
+  document.querySelectorAll('[data-rose]').forEach(b => b.onclick = () => { state.mask = b.dataset.rose === 'all' ? 0xffffff : 0; roseChanged(); });
 
-  $('draw-btn').onclick = () => setDrawing(!state.drawing);
-  $('pin-btn').onclick = () => setPinning(!state.pinning);
-  $('undo-btn').onclick = () => { state.route.pop(); updateRoute(); };
-  $('clear-btn').onclick = () => {
-    if (state.route.length && !confirm('Clear the current route?')) return;
-    state.route = []; state.routeName = null; state.tourId = null; markTour(null); updateRoute(); renderGuide();
-  };
-  $('gpx-out').onclick = exportGPX;
-  $('gpx-in').onchange = e => { const f = e.target.files[0]; if (f) f.text().then(importGPX); e.target.value = ''; };
-
-  document.addEventListener('keydown', e => {
-    if (!state.drawing || e.target.matches('input, select, textarea')) return;
-    if (e.key === 'Enter' || e.key === 'Escape') setDrawing(false);
-    if (e.key === 'Backspace') { e.preventDefault(); state.route.pop(); updateRoute(); }
-  });
-
-  document.querySelectorAll('#rating-filter input').forEach(i => i.onchange = renderUacList);
+  bindTourCard();
 }
 
 /* ---------- panel: tabs, and the bottom sheet on phones ---------- */
@@ -503,43 +440,20 @@ function bindSheet() {
   handle.addEventListener('pointercancel', end);
 }
 
-/* ---------- hillshade light: map convention or the real sun ---------- */
-const localDateTimeValue = d => new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 16);
-function applyLight() {
-  const mode = document.getElementById('light').value, note = document.getElementById('light-note');
-  document.getElementById('light-time').hidden = mode !== 'time';
-  if (mode === 'map') {
-    map.setPaintProperty('hillshade', 'hillshade-illumination-anchor', 'viewport');
-    map.setPaintProperty('hillshade', 'hillshade-illumination-direction', 335);
-    note.textContent = '';
-    return;
-  }
-  const when = mode === 'now' ? new Date() : new Date(document.getElementById('light-time').value);
-  if (isNaN(when)) return;
-  const c = map.getCenter(), sun = sunPosition(when, c.lat, c.lng);
-  map.setPaintProperty('hillshade', 'hillshade-illumination-anchor', 'map');
-  map.setPaintProperty('hillshade', 'hillshade-illumination-direction', Math.round(sun.azimuth));
-  try { map.setPaintProperty('hillshade', 'hillshade-illumination-altitude', Math.max(1, Math.round(sun.altitude))); } catch { /* older style spec */ }
-  const t = when.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
-  // Sun position: US Naval Observatory approximate formula (sun.js)
-  note.textContent = sun.altitude <= 0 ? `${t}: sun down` : `${t}: sun ${Math.round(sun.altitude)}° up, from the ${ASPECTS[sectorOf(sun.azimuth)]}`;
-}
-
 function applyLayerToggles() {
-  const vis = (ids, on) => ids.forEach(id => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'));
-  vis(['hillshade'], document.getElementById('hillshade').checked);
-  vis(['avy-fill', 'avy-line', 'avy-label'], document.getElementById('avypaths').checked);
-  vis(['zones-line', 'zones-label'], document.getElementById('zones').checked);
-  vis(['ates'], document.getElementById('ates').checked);
-  vis(['runout'], document.getElementById('runout').checked);
-  document.getElementById('ates-key').hidden = !document.getElementById('ates').checked;
-  document.getElementById('runout-key').hidden = !document.getElementById('runout').checked;
+  const on = id => document.querySelector(`[data-layer="${id}"]`)?.getAttribute('aria-pressed') === 'true';
+  const vis = (ids, v) => ids.forEach(id => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', v ? 'visible' : 'none'));
+  vis(['avy-fill', 'avy-line', 'avy-label'], on('avypaths'));
+  vis(['zones-line', 'zones-label'], on('zones'));
+  vis(['ates'], on('ates'));
+  vis(['runout'], on('runout'));
+  document.getElementById('ates-key').hidden = !on('ates');
+  document.getElementById('runout-key').hidden = !on('runout');
 }
 
 function refreshAnalysis() {
   map.setLayoutProperty('analysis', 'visibility', state.mode === 'none' ? 'none' : 'visible');
   if (state.mode !== 'none') map.getSource('analysis').setTiles(analysisTiles());
-  document.getElementById('zoom-hint').hidden = map.getZoom() >= 11 || state.mode === 'none';
   renderLegend();
 }
 
@@ -547,81 +461,70 @@ function renderLegend() {
   const el = document.getElementById('legend');
   const sw = c => `<i style="background:rgb(${c.join(',')})"></i>`;
   if (state.mode === 'slope') el.innerHTML = SLOPE_CLASSES.map(([, , c, l]) => sw(c) + `<span>${l}</span>`).join('');
-  else if (state.mode === 'aspect') el.innerHTML = ASPECTS.map((a, i) => sw(ASPECT_COLORS[i]) + `<span>${a}</span>`).join('') + '<span></span><span class="muted">slopes of 10° or more</span>';
-  else if (state.mode === 'match') {
-    const n = popcount(state.mask);
-    el.innerHTML = sw(MATCH_COLOR) + `<span>≥ ${state.minSlope}° and in a rose band you picked (${n}/24 picked)</span>` + (n ? '' : '<span></span><span class="muted">Nothing picked: tap the rose.</span>');
-  } else if (state.mode === 'safe') {
-    el.innerHTML = sw(SAFE_COLOR) + `<span>Under ${SAFE_MAX_SLOPE}° and outside every runout reach (nothing steep above). Cody's terrain for high-danger days.</span>`
-      + '<span></span><span class="muted">Only drawn inside the terrain model (Millcreek to Alta). No shading ≠ safe: it means not checked or not low-angle.</span>';
-  } else el.innerHTML = '';
+  else if (state.mode === 'aspect') el.innerHTML = ASPECTS.map((a, i) => sw(ASPECT_COLORS[i]) + `<span>${a}</span>`).join('');
+  else if (state.mode === 'match') el.innerHTML = sw(MATCH_COLOR) + `<span>${state.minSlope}°+ · ${popcount(state.mask)}/24 on the rose</span>`;
+  else if (state.mode === 'safe') el.innerHTML = sw(SAFE_COLOR) + `<span>Under ${SAFE_MAX_SLOPE}° · no runout above</span>`;
+  else el.innerHTML = '';
+  el.classList.toggle('aspect', state.mode === 'aspect');
 }
 function setMode(mode) {
   state.mode = mode; store.set('mode', mode);
-  const r = document.querySelector(`input[name=mode][value=${mode}]`);
-  if (r) r.checked = true;
-  refreshAnalysis();
+  document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.mode === mode)));
+  if (map.getSource('analysis')) refreshAnalysis();
 }
 const popcount = m => { let n = 0; while (m) { n += m & 1; m >>>= 1; } return n; };
 
 /* ---------- rose ---------- */
+// 8 aspects × 3 elevation bands (UAC Salt Lake: below 8,000′, 8,000–9,500′, above 9,500′; outer ring
+// lowest). Tap a petal, or slide a finger across several, to mark where today's problems are; the
+// map then shades those slopes (Rose) and the tour card counts the miles in them.
 function buildRose() {
   const svg = document.getElementById('rose');
-  const radii = [[70, 100], [40, 70], [10, 40]]; // band 0 (low) outer … band 2 (upper) inner
+  const radii = [[78, 108], [46, 78], [14, 46]];   // band 0 (low) outer … band 2 (upper) inner
   const toXY = (r, deg) => [r * Math.sin(deg * Math.PI / 180), -r * Math.cos(deg * Math.PI / 180)];
   let html = '';
   for (let band = 0; band < 3; band++) {
     const [r0, r1] = radii[band];
     for (let s = 0; s < 8; s++) {
-      const a0 = s * 45 - 22.5, a1 = s * 45 + 22.5;
-      const [x0, y0] = toXY(r1, a0), [x1, y1] = toXY(r1, a1), [x2, y2] = toXY(r0, a1), [x3, y3] = toXY(r0, a0);
-      const bandName = ['below 8,000′', '8,000–9,500′', 'above 9,500′'][band];
-      html += `<path data-bit="${band * 8 + s}" d="M${x0},${y0} A${r1},${r1} 0 0 1 ${x1},${y1} L${x2},${y2} A${r0},${r0} 0 0 0 ${x3},${y3} Z"><title>${ASPECTS[s]} · ${bandName}</title></path>`;
+      const a0 = s * 45 - 22.5 + 1.2, a1 = s * 45 + 22.5 - 1.2;
+      const [x0, y0] = toXY(r1, a0), [x1, y1] = toXY(r1, a1), [x2, y2] = toXY(r0 + 1.5, a1), [x3, y3] = toXY(r0 + 1.5, a0);
+      html += `<path data-bit="${band * 8 + s}" d="M${x0.toFixed(1)},${y0.toFixed(1)} A${r1},${r1} 0 0 1 ${x1.toFixed(1)},${y1.toFixed(1)} L${x2.toFixed(1)},${y2.toFixed(1)} A${r0 + 1.5},${r0 + 1.5} 0 0 0 ${x3.toFixed(1)},${y3.toFixed(1)} Z"><title>${ASPECTS[s]} · ${['<8,000′', '8–9,500′', '>9,500′'][band]}</title></path>`;
     }
   }
-  ASPECTS.forEach((a, s) => { const [x, y] = toXY(106, s * 45); if (s % 2 === 0) html += `<text x="${x}" y="${y}">${a}</text>`; });
+  ASPECTS.forEach((a, s) => { const [x, y] = toXY(117, s * 45); html += `<text x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}"${s === 0 ? ' class="n"' : ''}>${a}</text>`; });
+  [['9.5k', 46], ['8k', 78]].forEach(([t, r]) => { const [x, y] = toXY(r, 22.5); html += `<text class="ring" x="${x.toFixed(1)}" y="${(y + 3).toFixed(1)}">${t}</text>`; });
   svg.innerHTML = html;
-  svg.querySelectorAll('path').forEach(p => p.onclick = () => { state.mask ^= 1 << +p.dataset.bit; roseChanged(); });
+  // tap toggles; a drag paints every petal it crosses the same way as the first one
+  let paint = null;
+  const bitAt = e => { const el = document.elementFromPoint(e.clientX, e.clientY); return el?.closest?.('#rose path')?.dataset.bit; };
+  const set = bit => { if (bit == null) return; const m = 1 << +bit, on = !!(state.mask & m); if (on !== paint) { state.mask = paint ? state.mask | m : state.mask & ~m; paintRose(); } };
+  svg.addEventListener('pointerdown', e => {
+    const bit = bitAt(e); if (bit == null) return;
+    e.preventDefault();
+    try { svg.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
+    paint = !(state.mask & (1 << +bit)); set(bit);
+  });
+  svg.addEventListener('pointermove', e => { if (paint != null) set(bitAt(e)); });
+  const end = () => { if (paint == null) return; paint = null; state.mask >>>= 0; roseChanged(); };
+  svg.addEventListener('pointerup', end);
+  svg.addEventListener('pointercancel', end);
   paintRose();
 }
 function paintRose() {
-  document.querySelectorAll('#rose path').forEach(p => p.classList.toggle('on', !!((state.mask >> +p.dataset.bit) & 1)));
+  document.querySelectorAll('#rose path').forEach(p => p.classList.toggle('on', !!((state.mask >>> +p.dataset.bit) & 1)));
+  const n = popcount(state.mask);
+  document.getElementById('rose-count').textContent = n ? `${n}/24` : '';
 }
 function roseChanged() {
   store.set('mask', state.mask);
   paintRose();
-  if (state.mode !== 'match') {
-    state.mode = 'match'; store.set('mode', 'match');
-    document.querySelector('input[name=mode][value=match]').checked = true;
-  }
-  refreshAnalysis();
-}
-
-/* ---------- route ---------- */
-function setDrawing(on) {
-  state.drawing = on;
-  if (on) setPinning(false);
-  const b = document.getElementById('draw-btn');
-  b.textContent = on ? 'Finish' : 'Draw route';
-  b.classList.toggle('active', on);
-  document.getElementById('draw-hint').hidden = !on;
-  map.getCanvas().style.cursor = on ? 'crosshair' : '';
-  on ? map.doubleClickZoom.disable() : map.doubleClickZoom.enable();
-  map.getSource('route')?.setData(routeGeoJSON());
-}
-
-function addRoutePoint(ll) {
-  if (state.routeName && !state.routeName.endsWith('(edited)')) state.routeName += ' (edited)';
-  state.route.push([+ll[0].toFixed(6), +ll[1].toFixed(6)]);
+  setMode(state.mask ? 'match' : state.mode === 'match' ? 'slope' : state.mode);
   updateRoute();
 }
 
+/* ---------- the picked tour's line (drawn yellow) ---------- */
 function routeGeoJSON() {
-  // vertex dots only for hand-drawn routes; long imported tracks just show the line
-  const showPts = state.drawing || (!state.routeName && state.route.length <= 500);
-  const feats = !showPts ? [] : state.route.map(c => ({ type: 'Feature', geometry: { type: 'Point', coordinates: c }, properties: {} }));
-  if (state.route.length > 1) feats.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: state.route }, properties: {} });
-  return { type: 'FeatureCollection', features: feats };
+  return { type: 'FeatureCollection', features: state.route.length > 1 ? [{ type: 'Feature', geometry: { type: 'LineString', coordinates: state.route }, properties: {} }] : [] };
 }
 
 // Avalanche terrain at a point from the zoom-14 terrain tile: { runout, ates }, or null outside the model
@@ -658,19 +561,16 @@ async function updateRoute() {
   store.set('routeName', state.routeName);
   if (map.getSource('route')) map.getSource('route').setData(routeGeoJSON());
   const seq = ++routeSeq;
-  const statsEl = document.getElementById('route-stats'), profEl = document.getElementById('profile'), checksEl = document.getElementById('route-checks');
-  const nameEl = document.getElementById('route-name');
-  nameEl.hidden = !state.routeName; nameEl.textContent = state.routeName || '';
-  if (state.route.length < 2) { statsEl.innerHTML = ''; profEl.innerHTML = ''; checksEl.innerHTML = ''; return; }
-  statsEl.innerHTML = '<div class="stat wide"><span>Working out stats…</span></div>';
+  const profEl = document.getElementById('profile'), checksEl = document.getElementById('route-checks');
+  if (state.route.length < 2) { profEl.innerHTML = ''; checksEl.innerHTML = ''; return; }
 
   const pts = densify(state.route, 15);
   const [samples, terr] = await Promise.all([Promise.all(pts.map(p => sampleAt(p[0], p[1]))), Promise.all(pts.map(p => terrainAt(p[0], p[1])))]);
   if (seq !== routeSeq) return;
 
   const bins = [0, 0, 0, 0, 0];               // <25, 25–30, 30–35, 35–40, 40+
-  const atesD = [0, 0, 0, 0, 0], aspD = Array(8).fill(0), bandD = [0, 0, 0];
-  let dist = 0, gain = 0, loss = 0, maxSlope = 0, maxSlopeAt = 0, steepDist = 0, minE = Infinity, maxE = -Infinity;
+  const atesD = [0, 0, 0, 0, 0], bandD = [0, 0, 0];
+  let dist = 0, gain = 0, maxSlope = 0, maxSlopeAt = 0;
   let near30 = 0, covered = 0, overhead = 0, trap = 0, southSteep = 0, roseHit = 0;
   const trapNames = new Set();
   const prof = [];
@@ -679,17 +579,13 @@ async function updateRoute() {
     const d = i ? haversine(pts[i - 1], pts[i]) : 0;
     dist += d;
     if (!s) continue;
-    if (i && samples[i - 1]) { const dz = s.elev - samples[i - 1].elev; dz > 0 ? gain += dz : loss -= dz; }
+    if (i && samples[i - 1]) { const dz = s.elev - samples[i - 1].elev; if (dz > 0) gain += dz; }
     if (s.slope > maxSlope) { maxSlope = s.slope; maxSlopeAt = dist; }
-    if (s.slope >= 30) steepDist += d;
     bins[s.slope < 25 ? 0 : s.slope < 30 ? 1 : s.slope < 35 ? 2 : s.slope < 40 ? 3 : 4] += d;
     if (s.slope >= 27 && s.slope < 30) near30 += d;
     bandD[bandOf(s.elev)] += d;
-    if (s.slope >= 28 && !isNaN(s.aspect)) {
-      aspD[sectorOf(s.aspect)] += d;
-      if ([3, 4, 5].includes(sectorOf(s.aspect))) southSteep += d;
-    }
-    if (state.mask && s.slope >= state.minSlope && !isNaN(s.aspect) && (state.mask >> (bandOf(s.elev) * 8 + sectorOf(s.aspect))) & 1) roseHit += d;
+    if (s.slope >= 28 && !isNaN(s.aspect) && [3, 4, 5].includes(sectorOf(s.aspect))) southSteep += d;
+    if (state.mask && s.slope >= state.minSlope && !isNaN(s.aspect) && (state.mask >>> (bandOf(s.elev) * 8 + sectorOf(s.aspect))) & 1) roseHit += d;
     if (tr) {
       covered += d; atesD[tr.ates] += d;
       // under slopes that can slide: inside the typical reach, not a start zone itself, and not
@@ -700,7 +596,6 @@ async function updateRoute() {
         if (st != null) { trap += d; if (st) trapNames.add(st); }
       }
     }
-    minE = Math.min(minE, s.elev); maxE = Math.max(maxE, s.elev);
     prof.push([dist, s.elev, s.slope]);
   }
 
@@ -717,69 +612,36 @@ async function updateRoute() {
   }
   const nCrossed = [...crossed.values()].reduce((a, b) => a + b, 0);
   const names = [...crossed.entries()].map(([n, c]) => c > 1 ? `${n} ×${c}` : n);
-
-  const pace = +document.getElementById('pace').value || 1000;
-  const hours = gain * FT / pace;
-  const [sh, sm] = (document.getElementById('start-time').value || '07:00').split(':').map(Number);
-  const top = new Date(2000, 0, 1, sh, sm + Math.round(hours * 60));
-  const topStr = top.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-
-  statsEl.innerHTML = `
-    <div class="stat"><b>${mi(dist)} mi</b><span>Distance</span></div>
-    <div class="stat"><b>${fmt(gain * FT)} ft</b><span>Gain (↓ ${fmt(loss * FT)} ft)</span></div>
-    <div class="stat"><b>${fmt(maxE * FT)} ft</b><span>High point (low ${fmt(minE * FT)} ft)</span></div>
-    <div class="stat"><b>${hm(hours)}</b><span>Up, at ${fmt(pace)} ft/hr</span></div>`;
+  const hours = gain * FT / (store.get('pace', 1000) || 1000);
   renderProfile(prof);
 
-  // ---- checks, the way Cody Townsend works through a plan ----
-  const checks = [];
-  // src: where each rule comes from; kept here in the code, not shown on screen
-  const add = (level, title, body, src) => checks.push(`<div class="check ${level}"><b>${title}</b>${body}</div>`);
-  add('info', `Your day: about ${hm(hours)} up`, `${fmt(gain * FT)} ft at ${fmt(pace)} ft/hr. Leave at ${document.getElementById('start-time').value || '07:00'}, top around <b style="display:inline">${topStr}</b>.`,
-    "Add time for route-finding, transitions and the exit. Cody Townsend's rule of thumb: vertical ÷ your hourly pace.");
-
+  // Hazard rows, numbers only. Where each comes from:
+  //  terrain class and overhead: AutoATES v2.0 method on 10 m 3DEP (tools/terrain_wasatch.py), typical
+  //  (24° alpha) runout reach outside dense trees; slide paths: Utah SGID Avalanche Paths (1989);
+  //  terrain trap: USGS NHD streams within 25 m under overhead hazard; slope: 3DEP z14, every 15 m;
+  //  SE–SW 28°+: the slopes that warm first; bands: UAC Salt Lake elevation bands; today: Alta blend.
+  const rows = [];
+  const row = (level, label, value, extra = '') => rows.push(`<div class="hz ${level}"><span>${label}</span><b>${value}</b>${extra}</div>`);
+  const binColors = [[110, 120, 130], ...SLOPE_CLASSES.slice(1, 4).map(c => c[2]), [90, 0, 160]];
   if (covered > dist * 0.5) {
     const worst = atesD.reduce((w, v, k) => v > 15 ? k : w, 0);
-    const bar = atesD.map((v, k) => v > 0 && ATES_COLORS[k] ? `<i style="width:${100 * v / covered}%;background:rgb(${ATES_COLORS[k].join(',')})" title="${ATES_NAMES[k]} ${mi(v)} mi"></i>` : '').join('');
-    add(worst >= 3 ? 'bad' : worst === 2 ? 'warn' : 'ok', `Terrain class: up to ${ATES_NAMES[worst]}`,
-      `<div class="ates-bar">${bar}</div>${atesD.map((v, k) => v > 15 ? `${ATES_NAMES[k]} ${mi(v)} mi` : '').filter(Boolean).join(' · ')}`,
-      'Avalanche Terrain Exposure Scale, computed with the AutoATES v2.0 method (not field-checked here).');
-    if (overhead > 15) {
-      add(overhead > 400 ? 'bad' : 'warn', `Overhead hazard: ${mi(overhead)} mi, about ${hm(hours * overhead / dist)}`,
-        '', 'Ground where a slide from the steep slopes above could reach you, outside dense trees. Keep the time here short; Cody turned around on a warm day rather than sit under hazard for hours. Typical (24° alpha) runout reach, AutoATES method.');
-    } else add('ok', 'No overhead hazard flagged under the line', '', 'Nothing in the typical runout reach outside dense trees. Check the steep ground you climb itself, and the bigger-event reach on the map.');
-  } else {
-    add('info', 'Outside the terrain model', '', 'Terrain class and overhead hazard are only computed from Millcreek to Alta.');
+    const bar = atesD.map((v, k) => v > 0 && ATES_COLORS[k] ? `<i style="width:${100 * v / covered}%;background:rgb(${ATES_COLORS[k].join(',')})"></i>` : '').join('');
+    row(worst >= 3 ? 'bad' : worst === 2 ? 'warn' : 'ok', 'Terrain class', ATES_NAMES[worst], `<div class="ates-bar">${bar}</div>`);
+    row(overhead > 400 ? 'bad' : overhead > 15 ? 'warn' : 'ok', 'Overhead hazard', overhead > 15 ? `${mi(overhead)} mi · ${hm(hours * overhead / dist)}` : '0');
+    if (trap > 15) row('bad', 'Terrain trap', `${mi(trap)} mi`, trapNames.size ? `<small>${esc([...trapNames].join(', '))}</small>` : '');
   }
-
-  add(nCrossed ? 'warn' : 'ok', `${nCrossed} mapped avalanche path${nCrossed === 1 ? '' : 's'} crossed`, esc(names.join(', ') || 'None in the 1989 survey'), 'Utah SGID Avalanche Paths (1989).');
-
-  if (trap > 15) add('bad', `Terrain trap: ${mi(trap)} mi in a creek bed under overhead hazard`,
-    trapNames.size ? 'Along ' + esc([...trapNames].join(', ')) + '.' : '',
-    "Hard to escape and a deep burial if something comes down. Cody's Pinchot Creek lesson: stay out of the creek bed when there's hazard above. Streams from the USGS National Hydrography Dataset (within 25 m).");
-
-  const binColors = [[110, 120, 130], ...SLOPE_CLASSES.slice(1, 4).map(c => c[2]), [90, 0, 160]];
-  add(maxSlope >= 30 ? 'warn' : 'ok', `Steepest ${fmt(maxSlope)}° (at ${mi(maxSlopeAt)} mi)`,
-    `<div class="slope-bins">${bins.map((v, k) => v > 0 ? `<i style="width:${100 * v / dist}%;background:rgb(${binColors[k].join(',')})"></i>` : '').join('')}</div>`
-    + `Under 25°: ${mi(bins[0])} mi · 25–30°: ${mi(bins[1])} · 30–35°: ${mi(bins[2])} · 35–40°: ${mi(bins[3])} · 40°+: ${mi(bins[4])}`
-    + (near30 > 30 ? `<br><b style="display:inline">${mi(near30)} mi is 27–30°</b>, right at the line.` : ''),
-    `${near30 > 30 ? 'The map can\'t see a 31° roll inside a "30°" slope, so check with an inclinometer. ' : ''}Ground under the line only, from ~10 m USGS 3DEP elevation (z${SAMPLE_Z}), every 15 m.`);
-
+  row(nCrossed ? 'warn' : 'ok', 'Slide paths crossed', String(nCrossed), names.length ? `<small>${esc(names.join(', '))}</small>` : '');
+  row(maxSlope >= 30 ? 'warn' : 'ok', 'Steepest', `${fmt(maxSlope)}° at ${mi(maxSlopeAt)} mi`,
+    `<div class="slope-bins">${bins.map((v, k) => v > 0 ? `<i style="width:${100 * v / dist}%;background:rgb(${binColors[k].join(',')})"></i>` : '').join('')}</div>`);
+  row(bins[2] + bins[3] + bins[4] > 15 ? 'warn' : 'ok', '30°+', `${mi(bins[2] + bins[3] + bins[4])} mi`);
+  if (near30 > 30) row('warn', '27–30°', `${mi(near30)} mi`);
+  row(southSteep > 30 ? 'warn' : 'ok', 'SE–SW 28°+', `${mi(southSteep)} mi`);
+  if (state.mask) row(roseHit > 15 ? 'bad' : 'ok', 'On your rose', `${mi(roseHit)} mi`);
+  row('info', '<8k · 8–9.5k · >9.5k', `${mi(bandD[0])} · ${mi(bandD[1])} · ${mi(bandD[2])} mi`);
   const today = await (globalThis.altaToday?.() ?? null);
   if (seq !== routeSeq) return;
-  const steepAsp = aspD.map((v, k) => v > 20 ? `${ASPECTS[k]} ${mi(v)}` : '').filter(Boolean).join(' · ');
-  add(southSteep > 30 && today?.highF > 32 ? 'warn' : 'info', 'Sun and warming',
-    (southSteep > 30 ? `${mi(southSteep)} mi of 28°+ slopes face SE–SW.` : 'Little steep south-facing ground on the line.')
-    + (steepAsp ? ` Steep ground by aspect: ${steepAsp} mi.` : '')
-    + (today ? `<br>Today at Alta (9,895′): high ${Math.round(today.highF)}°F${today.fz ? `, freezing level ${fmt(Math.round(today.fz / 100) * 100)}′` : ''}${today.snow >= 0.5 ? `, ${Math.round(today.snow)}" new` : ''}.` : ''),
-    'Slopes facing SE–SW warm first when the sun is out. Use Map → Hillshade → Real sun to see which slopes the sun is on. Forecast: Alta blend (Resort page).');
-
-  if (state.mask) add(roseHit > 15 ? 'bad' : 'ok', roseHit > 15 ? `${mi(roseHit)} mi in terrain your rose marks dangerous` : 'Clear of the bands you marked on the rose',
-    '', `Slopes of ${state.minSlope}°+ in the aspects and elevations tapped on the avalanche rose (Map tab).`);
-  else add('info', 'Danger rose not filled in', '', 'Tap today\'s problem aspects and elevations on the rose (Map tab) and the route is checked against them.');
-  add('info', 'Elevation bands', `Below 8,000′: ${mi(bandD[0])} mi · 8,000–9,500′: ${mi(bandD[1])} · above 9,500′: ${mi(bandD[2])}`, 'UAC Salt Lake elevation bands.');
-
-  checksEl.innerHTML = checks.join('');
+  if (today) row(today.highF > 32 ? 'warn' : 'info', 'Alta today', `${Math.round(today.highF)}°${today.fz ? ` · FzL ${fmt(Math.round(today.fz / 100) * 100)}′` : ''}${today.snow >= 0.5 ? ` · ${Math.round(today.snow)}"` : ''}`);
+  checksEl.innerHTML = rows.join('');
 }
 
 function renderProfile(prof) {
@@ -804,94 +666,17 @@ function renderProfile(prof) {
   </svg>`;
 }
 
-/* ---------- pins ---------- */
-const pinMarkers = new Map();
-function setPinning(on) {
-  state.pinning = on;
-  if (on) setDrawing(false);
-  document.getElementById('pin-btn').classList.toggle('active', on);
-  map.getCanvas().style.cursor = on ? 'crosshair' : '';
-}
-async function addPin(ll) {
-  setPinning(false);
-  const name = prompt('Pin name', `Pin ${state.pins.length + 1}`);
-  if (name === null) return;
-  const s = await sampleAt(ll.lng, ll.lat);
-  state.pins.push({ id: Date.now().toString(36), name: name || 'Pin', lng: +ll.lng.toFixed(6), lat: +ll.lat.toFixed(6), elev: s ? Math.round(s.elev) : null });
-  store.set('pins', state.pins);
-  renderPins();
-}
-function renderPins() {
-  pinMarkers.forEach(m => m.remove()); pinMarkers.clear();
-  const list = document.getElementById('pin-list');
-  list.innerHTML = '';
-  for (const p of state.pins) {
-    const el = document.createElement('div'); el.className = 'pin-marker';
-    const pop = new maplibregl.Popup({ offset: 10 }).setHTML(`<b>${esc(p.name)}</b><br>${p.elev != null ? fmt(p.elev * FT) + ' ft · ' : ''}${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`);
-    pinMarkers.set(p.id, new maplibregl.Marker({ element: el }).setLngLat([p.lng, p.lat]).setPopup(pop).addTo(map));
-    const li = document.createElement('li');
-    li.innerHTML = `<a>${esc(p.name)}</a><span class="muted small">${p.elev != null ? fmt(p.elev * FT) + ' ft' : ''}</span><button aria-label="Delete pin">✕</button>`;
-    li.querySelector('a').onclick = () => map.flyTo({ center: [p.lng, p.lat], zoom: Math.max(map.getZoom(), 14) });
-    li.querySelector('button').onclick = () => { state.pins = state.pins.filter(x => x.id !== p.id); store.set('pins', state.pins); renderPins(); };
-    list.appendChild(li);
-  }
-}
-
-/* ---------- GPX ---------- */
-async function exportGPX() {
-  if (state.route.length < 2 && !state.pins.length) { alert('Nothing to export yet. Draw a route or drop a pin first.'); return; }
-  const xmlEsc = s => String(s).replace(/[<>&'"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
-  const elevs = await Promise.all(state.route.map(c => sampleAt(c[0], c[1])));
-  const wpts = state.pins.map(p => `  <wpt lat="${p.lat}" lon="${p.lng}">${p.elev != null ? `<ele>${p.elev}</ele>` : ''}<name>${xmlEsc(p.name)}</name></wpt>`).join('\n');
-  const trk = state.route.length > 1 ? `  <trk><name>${xmlEsc(state.routeName || 'Wasatch BC Atlas route')}</name><trkseg>\n${state.route.map((c, i) => `    <trkpt lat="${c[1]}" lon="${c[0]}">${elevs[i] ? `<ele>${elevs[i].elev.toFixed(1)}</ele>` : ''}</trkpt>`).join('\n')}\n  </trkseg></trk>` : '';
-  const gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Wasatch BC Atlas" xmlns="http://www.topografix.com/GPX/1/1">\n${wpts}\n${trk}\n</gpx>\n`;
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([gpx], { type: 'application/gpx+xml' }));
-  a.download = `wasatch-route-${new Date().toISOString().slice(0, 10)}.gpx`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
-
-function importGPX(text) {
-  const doc = new DOMParser().parseFromString(text, 'application/xml');
-  if (doc.querySelector('parsererror')) { alert("Couldn't read that GPX file."); return; }
-  const pts = [...doc.querySelectorAll('trkpt')];
-  const line = (pts.length ? pts : [...doc.querySelectorAll('rtept')]).map(n => [+n.getAttribute('lon'), +n.getAttribute('lat')]).filter(c => isFinite(c[0]) && isFinite(c[1]));
-  const wpts = [...doc.querySelectorAll('wpt')];
-  if (line.length > 1) {
-    if (state.route.length > 1 && !confirm('Replace the current route with the imported track?')) return;
-    state.route = line.map(c => [+c[0].toFixed(6), +c[1].toFixed(6)]);
-    state.routeName = doc.querySelector('trk > name, rte > name')?.textContent || 'Imported GPX';
-    state.tourId = null;
-    markTour(null);
-    updateRoute();
-    renderGuide();
-    const b = line.reduce((b, c) => [Math.min(b[0], c[0]), Math.min(b[1], c[1]), Math.max(b[2], c[0]), Math.max(b[3], c[1])], [180, 90, -180, -90]);
-    map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 80, pitch: map.getPitch() });
-  }
-  wpts.forEach((n, i) => {
-    const ele = n.querySelector('ele');
-    state.pins.push({ id: Date.now().toString(36) + i, name: n.querySelector('name')?.textContent || `Waypoint ${i + 1}`, lng: +n.getAttribute('lon'), lat: +n.getAttribute('lat'), elev: ele ? Math.round(+ele.textContent) : null });
-  });
-  if (wpts.length) { store.set('pins', state.pins); renderPins(); }
-  if (line.length < 2 && !wpts.length) alert('No track, route or waypoints found in that GPX file.');
-}
-
-/* ---------- UAC rated routes ---------- */
+/* ---------- UAC route ratings (the chip on a tour) ---------- */
 let uac = null;
-const RATING_COLOR = { Green: 'var(--green)', Yellow: 'var(--yellow)', Orange: 'var(--orange)', Red: 'var(--red)' };
 async function loadUacRoutes() {
   uac = await fetch('data/uac_routes.json').then(r => r.json());
-  document.getElementById('uac-count').textContent = `(${uac.routes.length})`;
-  renderUacList();
   renderTours();
-  renderGuide();
+  renderCard();
 }
 
 /* ---------- Tours (data/tours.geojson, built by tools/terrain_wasatch.py from tools/tours.json) ---------- */
 const AREA_ORDER = ['LCC', 'LCC → BCC', 'LCC (Alta)', 'BCC', 'BCC → Summit Co.', 'Mill Creek'];
 const AREA_NAME = { 'LCC': 'Little Cottonwood', 'LCC → BCC': 'From Alta into Big Cottonwood', 'LCC (Alta)': 'Inside Alta Ski Area', 'BCC': 'Big Cottonwood', 'BCC → Summit Co.': 'Big Cottonwood to the Park City ridge', 'Mill Creek': 'Mill Creek' };
-const SEEN_LABEL = { onx: 'onX', reddit: 'Reddit', whitecloud: 'White Cloud' };
 const SRC_SHORT = { wbs: 'WBSkiing', 'wbs-db': 'WBSkiing list', pp: 'Powder Project', uaco: 'UAC', 'uac-route': 'UAC route', 'uac-list': 'UAC list', onx: 'onX', reddit: 'Reddit', whitecloud: 'White Cloud', 'alta-uphill': 'Alta', 'alta-policy': 'Alta policy', 'slco-millcreek': 'SL County', 'trailsutah-millcreek': 'Trails Utah', sgid: 'SGID', osm: 'OSM' };
 const tourById = id => state.tours?.features.find(x => x.properties.id === id);
 state.tourId = store.get('tourId', null);
@@ -908,57 +693,38 @@ async function loadTours() {
   map.getSource('tours')?.setData({ type: 'FeatureCollection', features: state.tours.features.map(f => ({ type: 'Feature', geometry: f.geometry, properties: { id: f.properties.id, name: f.properties.name } })) });
   map.getSource('tour-ends')?.setData({ type: 'FeatureCollection', features: state.tours.features.map(f => ({ type: 'Feature', geometry: { type: 'Point', coordinates: f.geometry.coordinates.at(-1) }, properties: { id: f.properties.id, name: f.properties.name } })) });
   styleTours(state.tourId);
-  // a route saved before tours had ids: find its tour by name
-  if (!state.tourId && state.routeName) state.tourId = state.tours.features.find(f => f.properties.name === state.routeName.replace(/ \(edited\)$/, ''))?.properties.id || null;
+  if (state.tourId && !tourById(state.tourId)) state.tourId = null;
   renderTours();
-  renderPhotoIndex();
-  renderGuide();
-}
-function seenChips(seen) {
-  return Object.entries(seen || {}).filter(([, v]) => v.length).map(([k, v]) => `<span class="seen-chip ${k}" title="${esc(v.join(' · '))}">${SEEN_LABEL[k]}</span>`).join('');
+  renderCard();
+  resumeRecording();
 }
 function uacChip(p) {
   const u = p.uac && uac?.routes.find(r => r.name === p.uac);
   if (!u) return '';
   const part = p.uac_match === 'approach';
-  return `<span class="uac-chip ${u.rating}${part ? ' part' : ''}" title="UAC route rating: ${esc(u.name)}${part ? ' (shares the approach; UAC did not rate the rest)' : ''}">UAC ${u.rating}${part ? " · approach" : ""}</span>`;
+  return `<span class="uac-chip ${u.rating}${part ? ' part' : ''}" title="UAC route rating: ${esc(u.name)}${part ? ' (approach only)' : ''}">UAC</span>`;
 }
 function renderTours() {
   if (!state.tours) return;
-  const pace = +document.getElementById('pace').value || 1000;
+  const pace = store.get('pace', 1000);
   const list = document.getElementById('tour-list');
-  document.getElementById('tour-count').textContent = `(${state.tours.features.length})`;
   const byArea = {};
   state.tours.features.forEach(f => (byArea[f.properties.area] ||= []).push(f));
   list.innerHTML = AREA_ORDER.filter(a => byArea[a]).map(area => `<li class="tour-group">${esc(AREA_NAME[area] || area)}</li>` + byArea[area].map(f => {
-    const p = f.properties, a = p.approx, u = p.uac && uac?.routes.find(r => r.name === p.uac);
+    const p = f.properties, a = p.approx;
     const tot = a.ates_mi.reduce((x, y) => x + y, 0) || 1;
     const bar = a.ates_mi.map((v, k) => v > 0 && ATES_COLORS[k] ? `<i style="width:${100 * v / tot}%;background:rgb(${ATES_COLORS[k].join(',')})"></i>` : '').join('');
-    const worst = a.ates_mi.reduce((w, v, k) => v >= 0.02 ? k : w, 0);
+    const n = trips().filter(t => t.tourId === p.id).length;
     return `<li class="tour${state.tourId === p.id ? ' selected' : ''}" tabindex="0" role="button" data-id="${p.id}">
       <div class="tour-top"><b>${esc(p.name)}</b>${uacChip(p)}</div>
-      <div class="tour-sub">${seenChips(p.seen)}${esc([p.from, ...p.via].join(' → '))}</div>
-      <div class="tour-stats"><span><b>≈${fmt(a.distance_mi, 1)}</b> mi</span><span><b>≈${fmt(a.gain_ft)}</b> ft</span><span><b>${fmt(a.high_ft)}</b> ft top</span><span><b>${hm(a.gain_ft / pace)}</b> up</span><span>max <b>${a.max_slope}°</b></span></div>
-      <div class="ates-bar" title="Terrain class along the line">${bar}</div>
-      <div class="ates-key"><span>Up to <b>${ATES_NAMES[worst]}</b></span>${p.runs?.length ? `<span>${p.runs.length} named run${p.runs.length > 1 ? 's' : ''}</span>` : ''}${p.slides?.length ? `<span>${p.slides.length} UAC slide report${p.slides.length > 1 ? 's' : ''}</span>` : ''}${u && p.uac_match === 'same' ? `<span>UAC: ${u.distance_mi ?? '–'} mi, ${u.gain_ft ? fmt(u.gain_ft) + ' ft' : '–'}</span>` : ''}</div>
+      <div class="tour-stats"><span><b>${fmt(a.distance_mi, 1)}</b> mi</span><span><b>${fmt(a.gain_ft)}</b> ft</span><span><b>${hm(a.gain_ft / pace)}</b></span>${n ? `<span class="done">${ICON.history}${n}</span>` : ''}</div>
+      <div class="ates-bar">${bar}</div>
     </li>`;
   }).join('')).join('');
   list.querySelectorAll('.tour').forEach(li => {
     li.onclick = () => selectTour(li.dataset.id);
     li.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectTour(li.dataset.id); } };
   });
-}
-// Every name from Matt's photos, and where it lives in the app
-function renderPhotoIndex() {
-  const el = document.getElementById('photo-index');
-  if (!el || !state.tours) return;
-  const rows = { onx: [], reddit: [], whitecloud: [] };
-  state.tours.features.forEach(f => Object.entries(f.properties.seen || {}).forEach(([k, names]) => names.forEach(n => rows[k]?.push([n, f.properties]))));
-  const skipped = state.tours.not_added || [];
-  el.innerHTML = Object.entries(rows).map(([k, r]) => `<h4>${SEEN_LABEL[k]} <span class="muted">(${r.length + skipped.filter(s => s.from === k).length})</span></h4><ul>` +
-    r.sort((x, y) => x[0].localeCompare(y[0])).map(([n, p]) => `<li>“${esc(n)}” → <button class="linkish" data-id="${p.id}">${esc(p.name)}</button></li>`).join('') +
-    skipped.filter(s => s.from === k).map(s => `<li>“${esc(s.name)}” → <span class="muted">not added: ${esc(s.why)}</span></li>`).join('') + '</ul>').join('');
-  el.querySelectorAll('button[data-id]').forEach(b => { b.onclick = () => selectTour(b.dataset.id); });
 }
 function markTour(id) {
   styleTours(id);
@@ -967,13 +733,14 @@ function markTour(id) {
 function selectTour(id) {
   const f = tourById(id);
   if (!f) return;
-  setDrawing(false);
   state.route = f.geometry.coordinates.map(c => [c[0], c[1]]);
   state.routeName = f.properties.name;
   state.tourId = id;
   markTour(id);
   updateRoute();
-  renderGuide();
+  shownTrip = null; baseTrack();
+  pane = null;
+  renderCard();
   const b = state.route.concat((f.properties.runs || []).map(r => [r.lon, r.lat]))
     .reduce((b, c) => [Math.min(b[0], c[0]), Math.min(b[1], c[1]), Math.max(b[2], c[0]), Math.max(b[3], c[1])], [180, 90, -180, -90]);
   const wide = matchMedia('(min-width: 900px)').matches;
@@ -1024,13 +791,14 @@ function offlineTiles(p, f) {
       for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) urls.push(tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y));
     }
   };
-  add(BASEMAPS[document.getElementById('basemap').value] || BASEMAPS.topo, 11, 16);
+  add(BASEMAP, 11, 16);
   add(DEM_URL, 10, DEM_MAX_Z);
   add(location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, '') + RUNOUT_URL, RUNOUT_MIN_Z, RUNOUT_MAX_Z);   // same URL the tile worker asks for
   return urls;
 }
 async function saveOffline(btn, p, f) {
-  if (!navigator.serviceWorker?.controller) { btn.textContent = 'Offline saving needs the installed app (reload once and try again)'; return; }
+  const label = btn.querySelector('span');
+  if (!navigator.serviceWorker?.controller) { label.textContent = 'Reload once, then save'; return; }
   const urls = offlineTiles(p, f);
   let done = 0, bad = 0, i = 0;
   btn.disabled = true;
@@ -1039,7 +807,7 @@ async function saveOffline(btn, p, f) {
       const u = urls[i++];
       try { const r = await fetch(u); if (!r.ok) bad++; } catch { bad++; }
       done++;
-      if (done % 10 === 0 || done === urls.length) btn.textContent = `Saving map… ${done} / ${urls.length}`;
+      if (done % 10 === 0 || done === urls.length) label.textContent = `Saving map ${Math.round(100 * done / urls.length)}%`;
     }
   };
   await Promise.all(Array.from({ length: 6 }, worker));
@@ -1047,107 +815,236 @@ async function saveOffline(btn, p, f) {
   saved[p.id] = { at: new Date().toISOString(), tiles: urls.length - bad, missing: bad };
   store.set('offline', saved);
   btn.disabled = false;
-  renderGuide();
+  renderCard();
 }
 
-async function renderGuide() {
-  const el = document.getElementById('tour-guide');
+/* ---------- the tour card (Tour tab): the four numbers, then Start tour, Past tours, Learn more ---------- */
+let pane = null;   // 'rec' | 'past' | 'learn' | null
+const PACES = [700, 1000, 1300, 1600];
+function bindTourCard() {
+  document.querySelectorAll('.tc-act').forEach(b => b.onclick = () => {
+    const act = b.dataset.act, f = state.tourId && tourById(state.tourId);
+    if (!f) return;
+    if (act === 'start') {
+      if (rec && rec.tourId !== f.properties.id) { selectTour(rec.tourId); return; }
+      if (rec) { pane = 'rec'; } else { startRecording(f.properties); pane = 'rec'; }
+    } else pane = pane === act ? null : act;
+    if (act !== 'past') { shownTrip = null; baseTrack(); }
+    renderCard();
+  });
+  document.getElementById('save-offline').onclick = e => { const f = tourById(state.tourId); if (f) saveOffline(e.currentTarget, f.properties, f); };
+}
+function renderCard() {
   const f = state.tourId && tourById(state.tourId);
   store.set('tourId', f ? state.tourId : null);
   showTourMarks(f?.properties);
-  document.getElementById('guide-jump').hidden = !f;
-  if (!f) { el.innerHTML = ''; return; }
-  const p = f.properties, a = p.approx;
+  document.getElementById('tc-empty').hidden = !!f;
+  document.getElementById('tc').hidden = !f;
+  if (!f) return;
+  const p = f.properties, a = p.approx, pace = store.get('pace', 1000);
+  document.getElementById('tc-name').textContent = p.name;
+  document.getElementById('tc-chip').innerHTML = uacChip(p);
+  // the four numbers: the tour line's own (tools/terrain_wasatch.py, 10 m 3DEP); time = gain ÷ pace
+  document.getElementById('route-stats').innerHTML = `
+    <div class="stat"><b>${fmt(a.distance_mi, 1)}<small> mi</small></b><span>Distance</span></div>
+    <div class="stat"><b>${fmt(a.gain_ft)}<small> ft</small></b><span>Gain</span></div>
+    <div class="stat"><b>${hm(a.gain_ft / pace)}</b><select id="pace" aria-label="Climbing pace">${PACES.map(v => `<option value="${v}"${v === pace ? ' selected' : ''}>${fmt(v)} ft/hr</option>`).join('')}</select></div>
+    <div class="stat"><b>${fmt(a.high_ft)}<small> ft</small></b><span>High point</span></div>`;
+  document.getElementById('pace').onchange = e => { store.set('pace', +e.target.value); renderCard(); renderTours(); updateRoute(); };
+
+  const mine = rec && rec.tourId === p.id, n = trips().filter(t => t.tourId === p.id).length;
+  const start = document.querySelector('.tc-act[data-act="start"]');
+  start.classList.toggle('live', !!rec);
+  start.innerHTML = rec ? `${ICON.stop}<span>${mine ? fmtClock(Date.now() - rec.start) : 'Recording'}</span>` : `${ICON.play}<span>Start tour</span>`;
+  document.querySelector('.tc-act[data-act="past"] span').innerHTML = `Past tours${n ? ` <em>${n}</em>` : ''}`;
+  if (pane === 'rec' && !mine) pane = null;
+  document.querySelectorAll('.tc-act').forEach(b => b.setAttribute('aria-pressed', String(pane === b.dataset.act || (b.dataset.act === 'start' && pane === 'rec'))));
+  document.getElementById('tc-rec').hidden = pane !== 'rec';
+  document.getElementById('tc-past').hidden = pane !== 'past';
+  document.getElementById('tc-learn').hidden = pane !== 'learn';
+  if (pane === 'rec') renderRec();
+  if (pane === 'past') renderPast(p);
+  if (pane === 'learn') renderLearn(p);
+
+  const o = store.get('offline', {})[p.id];
+  const btn = document.getElementById('save-offline');
+  if (!btn.disabled) btn.querySelector('span').textContent = o ? `Map saved ${new Date(o.at).toLocaleDateString([], { month: 'short', day: 'numeric' })}` : "Save this tour's map";
+  btn.classList.toggle('saved', !!o);
+  renderStatus(p);
+}
+
+// Access status for tours that need it, as one short line
+async function renderStatus(p) {
+  const box = document.getElementById('tc-status');
+  box.innerHTML = '';
+  if (p.status === 'millcreek-road') {
+    box.innerHTML = `<div class="tc-pill warn">Mill Creek road ${srcLinks(['slco-millcreek', 'trailsutah-millcreek'], p)}</div>`;
+    return;
+  }
+  if (p.status !== 'alta-uphill' && p.status !== 'alta-summer-road') return;
+  // Summer Road tours (Catherine Pass, Grizzly Gulch) go by Alta's Summer Road line, which can be
+  // open while the rest of the ski area is closed to uphill travel. Status read off alta.com/uphill-travel.
+  const road = p.status === 'alta-summer-road';
+  try {
+    const u = await fetch('/api/uphill').then(r => r.json());
+    if (state.tourId !== p.id) return;
+    const open = road ? (u.summerRoad ? /is (?:currently )?open/i.test(u.summerRoad) : null) : u.status === 'open' ? true : u.status === 'closed' ? false : null;
+    box.innerHTML = `<a class="tc-pill ${open == null ? 'info' : open ? 'ok' : 'bad'}" href="${esc(u.url || 'https://www.alta.com/uphill-travel')}" target="_blank" rel="noopener">${road ? 'Summer Road' : 'Alta uphill'} ${open == null ? '?' : open ? 'open' : 'closed'} ${ICON.external}</a>`;
+  } catch {
+    box.innerHTML = `<a class="tc-pill info" href="https://www.alta.com/uphill-travel" target="_blank" rel="noopener">${road ? 'Summer Road' : 'Alta uphill'} ? ${ICON.external}</a>`;
+  }
+}
+
+// Learn more: the profile and hazard rows (updateRoute), then what's known about the tour, all folded
+function renderLearn(p) {
+  const el = document.getElementById('tour-guide');
   const items = list => (list || []).map(n => `<li>${esc(n.t)} ${srcLinks(n.src, p)}</li>`).join('');
-  const start = p.start ? `<p><b>Start:</b> ${esc(p.start.name)}${p.start.road_mi ? ` · ${p.start.road_mi} mi up the canyon road` : ''}${p.start.elev_ft ? ` · ${fmt(p.start.elev_ft)} ft` : ''} ${srcLinks([p.start.src], p)}</p>` : '';
-  const pub = (p.published || []).map(x => `<tr><td>${esc(x.what)} ${srcLinks([x.src], p)}</td><td>${x.vert_ft ? fmt(x.vert_ft) + ' ft' : '–'}</td><td>${x.dist_mi ? x.dist_mi + ' mi' : '–'}</td></tr>`).join('');
-  const lineSrc = p.line_source === 'computed' ? 'This computed line' : `This line (${esc(p.line_source)})`;
   const runs = (p.runs || []).map((r, i) => {
     const pub = [r.difficulty, r.slope ? `${r.slope}°` : null, r.aspect, r.ski_vert_ft ? `${fmt(r.ski_vert_ft)} ft` : null].filter(Boolean).join(' · ');
     return `<li><button class="linkish run-go" data-i="${i}">${esc(r.name)}</button> ${srcLinks([r.src], p)}
-      <div class="run-line">${pub ? `<span>${esc(pub)}</span>` : '<span class="muted">location only</span>'}<span class="muted">map here: ${r.map.slope_med}° (max ${r.map.slope_max}°), faces ${r.map.aspect}, ${fmt(r.map.elev_ft)} ft</span></div>
-      ${r.pp ? `<div class="run-line muted">${esc(r.pp)}</div>` : ''}${r.note ? `<div class="run-line muted">${esc(r.note)}</div>` : ''}</li>`;
+      <div class="run-line">${pub ? `<span>${esc(pub)}</span>` : ''}<span class="muted">${r.map.slope_med}° (max ${r.map.slope_max}°) · ${r.map.aspect} · ${fmt(r.map.elev_ft)} ft</span></div></li>`;
   }).join('');
-  const slides = (p.slides || []).slice().sort((x, y) => y.date.localeCompare(x.date)).map(s => `<tr><td>${esc(s.date)}</td><td>${esc(s.place)}</td><td>${esc(s.trigger)}</td><td>${esc([s.depth, s.width ? s.width + ' wide' : null].filter(Boolean).join(', ') || '–')}</td><td>${esc([s.aspect, s.elev_ft ? fmt(s.elev_ft) + "'" : null].filter(Boolean).join(' ') || '–')}</td><td>${srcLinks([s.src], p)}</td></tr>`).join('');
+  const slides = (p.slides || []).slice().sort((x, y) => y.date.localeCompare(x.date)).map(s => `<tr><td>${esc(s.date)}</td><td>${esc(s.place)}</td><td>${esc(s.trigger)}</td><td>${esc([s.aspect, s.elev_ft ? fmt(s.elev_ft) + "'" : null].filter(Boolean).join(' ') || '–')}</td><td>${srcLinks([s.src], p)}</td></tr>`).join('');
   const byName = {};
   (p.deaths_near || []).forEach(d => { const g = (byName[d.name] ||= { n: 0, m: d.m }); g.n++; g.m = Math.min(g.m, d.m); });
-  const dn = Object.entries(byName);
-  const deaths = dn.length ? `<li>WBSkiing marks ${p.deaths_near.length} avalanche-death location${p.deaths_near.length > 1 ? 's' : ''} within 300 m of this line or its runs: ${esc(dn.map(([n, g]) => `${n}${g.n > 1 ? ` (${g.n} entries)` : ''}, ${g.m} m away`).join('; '))}. Marked † on the map. ${srcLinks(['wbs-db'], p)}</li>` : '';
+  const deaths = Object.entries(byName).map(([n, g]) => `<li>† ${esc(n)}${g.n > 1 ? ` ×${g.n}` : ''} · ${g.m} m ${srcLinks(['wbs-db'], p)}</li>`).join('');
   const used = [...new Set([...(p.notes || []), ...(p.warn || [])].flatMap(n => n.src).concat((p.runs || []).map(r => r.src), (p.slides || []).map(s => s.src), (p.published || []).map(x => x.src), p.start ? [p.start.src] : []))];
   el.innerHTML = `
-    <div class="guide-head">${uacChip(p)}${seenChips(p.seen)}<span class="muted">${esc(AREA_NAME[p.area] || p.area)}</span></div>
-
-    <div id="guide-status"></div>
-    <div class="offline-row"><button id="save-offline" class="cta">${(() => { const o = store.get('offline', {})[p.id]; return o ? `Saved for offline ${new Date(o.at).toLocaleDateString([], { month: 'short', day: 'numeric' })} · ${fmt(o.tiles)} tiles${o.missing ? ` (${o.missing} failed)` : ''} · save again` : 'Save this tour\'s map for offline'; })()}</button></div>
-    <details open><summary>Getting there</summary>${start}
-      <table class="mini"><tr><th></th><th>Climb</th><th>Distance</th></tr>${pub}<tr><td>${lineSrc}</td><td>≈${fmt(a.gain_ft)} ft</td><td>≈${fmt(a.distance_mi, 1)} mi</td></tr></table>
-      ${p.notes?.length ? `<ul class="guide-list">${items(p.notes)}</ul>` : ''}</details>
-    ${p.warn?.length || deaths ? `<details open><summary>Watch out</summary><ul class="guide-list warn">${items(p.warn)}${deaths}</ul></details>` : ''}
-    ${runs ? `<details open><summary>Runs <span class="muted">(${p.runs.length})</span></summary><ul class="guide-list runs">${runs}</ul></details>` : ''}
-    ${slides ? `<details open><summary>Slides reported to UAC <span class="muted">(${p.slides.length})</span></summary><table class="mini slides"><tr><th>Date</th><th>Where</th><th>Trigger</th><th>Size</th><th>Aspect</th><th></th></tr>${slides}</table></details>` : ''}
-    <details><summary>Sources <span class="muted">(${used.length})</span></summary><ul class="guide-list">${used.map(k => {
+    ${p.warn?.length || deaths ? `<details><summary>Watch out</summary><ul class="guide-list warn">${items(p.warn)}${deaths}</ul></details>` : ''}
+    ${runs ? `<details><summary>Runs <span class="muted">${p.runs.length}</span></summary><ul class="guide-list runs">${runs}</ul></details>` : ''}
+    ${slides ? `<details><summary>UAC slides <span class="muted">${p.slides.length}</span></summary><table class="mini slides"><tr><th>Date</th><th>Where</th><th>Trigger</th><th>Aspect</th><th></th></tr>${slides}</table></details>` : ''}
+    <details><summary>Sources <span class="muted">${used.length}</span></summary><ul class="guide-list">${used.map(k => {
       const s = state.tours.sources[k] || (k === 'uac-route' ? { title: `UAC route rating: ${p.uac}`, url: uac?.routes.find(r => r.name === p.uac)?.url } : { title: k });
       return `<li>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a>` : esc(s.title)}</li>`;
-    }).join('')}<li>Points: ${esc([...Object.entries(p.points), ...(p.landmarks || []).map(q => [q.name, q])].map(([n, q]) => `${n}: ${q.source}`).join('; '))}</li></ul></details>`;
-  el.querySelector('#save-offline').onclick = e => saveOffline(e.currentTarget, p, f);
+    }).join('')}</ul></details>`;
   el.querySelectorAll('.run-go').forEach(b => {
     b.onclick = () => { const r = p.runs[+b.dataset.i]; map.flyTo({ center: [r.lon, r.lat], zoom: Math.max(map.getZoom(), 14.5), duration: 900 }); };
   });
-  if (p.status === 'alta-uphill' || p.status === 'alta-summer-road') {
-    // Summer Road tours (Catherine Pass, Grizzly Gulch) go by Alta's Summer Road line, which can be
-    // open while the rest of the ski area is closed to uphill travel
-    const road = p.status === 'alta-summer-road';
-    const box = document.getElementById('guide-status');
-    box.innerHTML = '<div class="check info"><b>Alta uphill:</b> checking…</div>';
-    try {
-      const u = await fetch('/api/uphill').then(r => r.json());
-      if (state.tourId !== p.id) return;
-      const when = u.updated ? ` <span class="muted">(Alta, updated ${esc(u.updated)})</span>` : '';
-      const link = ` <a href="${esc(u.url)}" target="_blank" rel="noopener">alta.com ↗</a>`;
-      if (road) {
-        const cls = !u.summerRoad ? 'info' : /is (?:currently )?open/i.test(u.summerRoad) ? 'ok' : 'bad';
-        box.innerHTML = `<div class="check ${cls}"><b>Alta's Summer Road:</b> ${u.summerRoad ? esc(u.summerRoad) : 'no Summer Road line found on the page'}${when}${u.text ? ` <span class="muted">Rest of the ski area: ${esc(u.text)}</span>` : ''}${link}</div>`;
-      } else {
-        const cls = u.status === 'open' ? 'ok' : u.status === 'closed' ? 'bad' : 'info';
-        box.innerHTML = `<div class="check ${cls}"><b>Alta uphill:</b> ${u.text ? esc(u.text) : 'status not found on the page'}${when}${u.summerRoad ? ` ${esc(u.summerRoad)}` : ''}${link}</div>`;
-      }
-    } catch {
-      box.innerHTML = '<div class="check info"><b>Alta uphill:</b> couldn\'t check. Alta can close uphill travel before opening day; <a href="https://www.alta.com/uphill-travel" target="_blank" rel="noopener">check alta.com ↗</a></div>';
-    }
-  } else if (p.status === 'millcreek-road') {
-    document.getElementById('guide-status').innerHTML = `<div class="check bad"><b>Access:</b> the upper Mill Creek road was closed to everyone for reconstruction from March 15, 2026; Trails Utah says it reopens for winter use in November 2026. ${srcLinks(['slco-millcreek', 'trailsutah-millcreek'], p)}</div>`;
-  }
 }
-function renderUacList() {
-  if (!uac) return;
-  const on = new Set([...document.querySelectorAll('#rating-filter input:checked')].map(i => i.value));
-  const order = { Green: 0, Yellow: 1, Orange: 2, Red: 3 };
-  const list = document.getElementById('uac-list');
-  const routes = uac.routes.filter(r => on.has(r.rating)).sort((a, b) => a.canyon.localeCompare(b.canyon) || order[a.rating] - order[b.rating] || a.name.localeCompare(b.name));
-  const v = (x, unit) => x == null ? '<span class="muted">not stated</span>' : `<b>${fmt(x, x % 1 ? 1 : 0)}${unit}</b>`;
-  list.innerHTML = routes.map(r => `
-    <li>
-      <div class="uac-head" tabindex="0" role="button" aria-expanded="false"><span class="chip" style="background:${RATING_COLOR[r.rating]}"></span><span>${esc(r.name)}</span><span class="canyon">${esc(r.canyon)}</span></div>
-      <div class="uac-body" hidden>
-        Rating: <b>${esc(r.rating)}</b> · Distance ${v(r.distance_mi, ' mi')} · Gain ${v(r.gain_ft, ' ft')} · High point ${v(r.high_point_ft, ' ft')}<br>
-        Road mile: ${v(r.road_mi, '')} · Dogs: ${esc(r.dogs || 'not stated')}<br>
-        Parking: ${esc(r.parking || 'not stated')}<br>
-        ${r.named_hazards?.length ? `Hazards named: ${esc(r.named_hazards.join('; '))}<br>` : ''}
-        ${r.features?.length ? `Landmarks: ${esc(r.features.join('; '))}<br>` : ''}
-        <a href="${esc(r.url)}" target="_blank" rel="noopener">UAC route page ↗</a>
-        ${r.map_img ? `<img loading="lazy" alt="UAC route map for ${esc(r.name)}" data-src="${esc(r.map_img)}">` : ''}
-      </div>
-    </li>`).join('');
-  list.querySelectorAll('.uac-head').forEach(h => {
-    const toggle = () => {
-      const body = h.nextElementSibling, open = body.hidden;
-      body.hidden = !open; h.setAttribute('aria-expanded', open);
-      const img = body.querySelector('img[data-src]');
-      if (open && img) { img.src = img.dataset.src; img.removeAttribute('data-src'); img.onerror = () => img.remove(); }
-    };
-    h.onclick = toggle;
-    h.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } };
+
+/* ---------- Start tour: record the GPS track while the app is open, saved on this phone ---------- */
+// GPS fixes come from the browser (watchPosition) while the page is on screen; the screen is kept on
+// (Wake Lock) while recording. Climb is summed from the 3DEP elevation under each fix (sampleAt), with
+// a 5 m dead band so jitter doesn't add up. A fix is kept every 8 m or more, if accurate to 50 m.
+let rec = store.get('rec', null), recWatch = null, recTick = null, wakeLock = null, recErr = '';
+const trips = () => store.get('trips', []);
+const fmtClock = ms => { const t = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
+function startRecording(p) {
+  rec = { tourId: p.id, name: p.name, start: Date.now(), dist: 0, gain: 0, hi: null, ref: null, pts: [] };
+  store.set('rec', rec);
+  watchRecording();
+}
+function resumeRecording() {
+  if (!rec || recWatch != null) return;
+  if (state.tourId !== rec.tourId) selectTour(rec.tourId);
+  pane = 'rec';
+  watchRecording();
+  renderCard();
+}
+function watchRecording() {
+  recErr = '';
+  if (!navigator.geolocation) { recErr = 'No GPS'; return; }
+  recWatch = navigator.geolocation.watchPosition(onFix, e => { recErr = e.code === 1 ? 'Location blocked' : 'No GPS fix'; renderRec(); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 60000 });
+  clearInterval(recTick);
+  recTick = setInterval(() => { if (rec) { renderRec(); const s = document.querySelector('.tc-act.live span'); if (s && rec.tourId === state.tourId) s.textContent = fmtClock(Date.now() - rec.start); } }, 1000);
+  keepAwake();
+  showTrack(rec.pts, true);
+}
+async function keepAwake() { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { wakeLock = null; } }
+document.addEventListener('visibilitychange', () => { if (rec && document.visibilityState === 'visible') keepAwake(); });
+async function onFix(pos) {
+  if (!rec) return;
+  const { longitude: lng, latitude: lat, accuracy } = pos.coords;
+  recErr = '';
+  if (accuracy > 50) return;
+  const last = rec.pts.at(-1), d = last ? haversine(last, [lng, lat]) : 0;
+  if (last && d < 8) return;
+  const s = await sampleAt(lng, lat);
+  if (!rec) return;
+  const e = s?.elev ?? pos.coords.altitude ?? null;
+  if (e != null) {
+    if (rec.ref == null) rec.ref = e;
+    else if (e - rec.ref >= 5) { rec.gain += e - rec.ref; rec.ref = e; }
+    else if (rec.ref - e >= 5) rec.ref = e;
+    rec.hi = Math.max(rec.hi ?? e, e);
+  }
+  rec.dist += d;
+  rec.pts.push([+lng.toFixed(6), +lat.toFixed(6), Math.round((pos.timestamp - rec.start) / 1000), e == null ? null : Math.round(e)]);
+  store.set('rec', rec);
+  if (!shownTrip) showTrack(rec.pts, true);
+  renderRec();
+}
+function stopRecording(save) {
+  if (recWatch != null) navigator.geolocation.clearWatch(recWatch);
+  recWatch = null; clearInterval(recTick); wakeLock?.release?.(); wakeLock = null;
+  if (save && rec && rec.pts.length > 1) {
+    const all = trips();
+    all.push({ id: rec.start.toString(36), tourId: rec.tourId, name: rec.name, start: rec.start, end: Date.now(), dist: Math.round(rec.dist), gain: Math.round(rec.gain * 10) / 10, hi: rec.hi == null ? null : Math.round(rec.hi), pts: rec.pts });
+    store.set('trips', all);
+  }
+  rec = null; store.set('rec', null);
+  shownTrip = null; baseTrack();
+  pane = save ? 'past' : null;
+  renderCard(); renderTours();
+}
+function renderRec() {
+  const el = document.getElementById('tc-rec');
+  if (!rec || el.hidden) return;
+  const f = tourById(rec.tourId), plan = f?.properties.approx.gain_ft || 0, up = rec.gain * FT;
+  const pct = plan ? Math.min(100, Math.round(100 * up / plan)) : 0;
+  el.innerHTML = `<div class="rec-grid">
+      <div class="stat big"><b>${fmtClock(Date.now() - rec.start)}</b><span>Time</span></div>
+      <div class="stat"><b>${mi(rec.dist)}<small> mi</small></b><span>Distance</span></div>
+      <div class="stat"><b>${fmt(up)}<small> ft</small></b><span>Climbed</span></div>
+      <div class="stat"><b>${rec.pts.at(-1)?.[3] != null ? fmt(rec.pts.at(-1)[3] * FT) : '–'}<small> ft</small></b><span>Now</span></div>
+    </div>
+    <div class="rec-prog"><i style="width:${pct}%"></i><span>${pct}% of ${fmt(plan)} ft</span></div>
+    ${recErr ? `<div class="tc-pill bad">${esc(recErr)}</div>` : rec.pts.length ? '' : '<div class="tc-pill info">Finding GPS…</div>'}
+    <div class="rec-btns"><button class="cta primary" id="rec-save">${ICON.stop}Finish</button><button class="cta" id="rec-drop">Discard</button></div>`;
+  el.querySelector('#rec-save').onclick = () => stopRecording(true);
+  el.querySelector('#rec-drop').onclick = () => { if (confirm('Discard this recording?')) stopRecording(false); };
+}
+
+/* ---------- Past tours: the recordings for this tour; tap one to see its track ---------- */
+let shownTrip = null;
+function renderPast(p) {
+  const el = document.getElementById('tc-past');
+  const list = trips().filter(t => t.tourId === p.id).sort((a, b) => b.start - a.start);
+  if (!list.length) { el.innerHTML = '<div class="tc-none">None yet</div>'; return; }
+  el.innerHTML = `<ul class="trips">${list.map(t => {
+    const d = new Date(t.start);
+    return `<li class="${shownTrip === t.id ? 'on' : ''}"><button class="trip" data-id="${t.id}">
+        <span class="trip-when"><b>${d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}</b><small>${d.getFullYear() !== new Date().getFullYear() ? d.getFullYear() + ' · ' : ''}${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</small></span>
+        <span><b>${hm((t.end - t.start) / 3600e3)}</b><small>time</small></span><span><b>${mi(t.dist)}</b><small>mi</small></span><span><b>${fmt(t.gain * FT)}</b><small>ft</small></span>
+      </button><button class="trip-del" data-del="${t.id}" aria-label="Delete">${ICON.close}</button></li>`;
+  }).join('')}</ul>`;
+  el.querySelectorAll('.trip').forEach(b => b.onclick = () => {
+    const t = trips().find(x => x.id === b.dataset.id);
+    if (!t) return;
+    shownTrip = shownTrip === t.id ? null : t.id;
+    if (shownTrip) showTrack(t.pts); else baseTrack();
+    if (shownTrip) {
+      const bb = t.pts.reduce((b, c) => [Math.min(b[0], c[0]), Math.min(b[1], c[1]), Math.max(b[2], c[0]), Math.max(b[3], c[1])], [180, 90, -180, -90]);
+      map.fitBounds([[bb[0], bb[1]], [bb[2], bb[3]]], { padding: { top: 70, bottom: 300, left: 40, right: 50 }, pitch: map.getPitch(), duration: 800 });
+    }
+    renderPast(p);
   });
+  el.querySelectorAll('.trip-del').forEach(b => b.onclick = () => {
+    if (!confirm('Delete this tour from this phone?')) return;
+    store.set('trips', trips().filter(x => x.id !== b.dataset.del));
+    if (shownTrip === b.dataset.del) { shownTrip = null; baseTrack(); }
+    renderCard(); renderTours();
+  });
+}
+// The live recording when there is one, else nothing
+const baseTrack = () => showTrack(rec?.pts ?? null, !!rec);
+function showTrack(pts, me = false) {
+  const src = map.getSource('track');
+  if (!src) return;
+  const feats = [];
+  if (pts?.length > 1) feats.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: pts.map(c => [c[0], c[1]]) }, properties: {} });
+  if (me && pts?.length) feats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: pts.at(-1).slice(0, 2) }, properties: {} });
+  src.setData({ type: 'FeatureCollection', features: feats });
 }
 
 /* ---------- Alta snow forecast (data and maths in forecast-data.js) ---------- */
