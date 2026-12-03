@@ -15,68 +15,12 @@ const wind = (dir, spd) => spd == null ? '–' : `${SNOW.compass(dir)}${Math.rou
 const chanceBg = c => c == null || c < 5 ? '' : `background: color-mix(in oklab, var(--s1) ${Math.round(c * 0.55)}%, transparent)`;
 
 // ---------- renderers ----------
-// Next 15 days, in the storm card's look: the last 24 h and the three 5-day totals, any NWS winter
-// storm alert with its amount next to Atlas's for the same hours, then every ski day (6 pm to 6 pm)
-// as a column, its total and likely range over a night bar and a day bar. The alert's days are
-// outlined; tapping a day spells out its amount, range and odds underneath.
-let pickedDay = 0;
+// Next 15 days (snowbars.js): the 24 h number is Alta's own report at Alta, else the resort's SNOTEL
 function renderSummary(b, data) {
-  const al = stormAlerts(data.alerts, R.nwsArea);
-  $('s-summary').className = `card nx${al[0] ? ' ' + al[0].sev : ''}`;
-  const last = report?.last24 != null ? Math.round(report.last24) : snotelDaily(data.snotel).at(-1)?.gain ?? null;
-  const tile = (v, l, cls = '') => `<div${cls ? ` class="${cls}"` : ''}><b>${v}</b><span>${l}</span></div>`;
-  const blocks = [[0, 5, 'Days 1–5'], [5, 10, '6–10'], [10, 15, '11–15']].filter(([a]) => a < b.days.length).map(([a, z, l]) => {
-    const ds = b.days.slice(a, z), tot = Math.round(ds.reduce((s, d) => s + (d.snow || 0), 0));
-    return tile(`${tot}"`, l, tot >= 12 ? 'pow' : '');
-  }).join('');
-  const alerts = al.map(({ a, start, end, sev, amount }) => {
-    const atlas = atlasBetween(b, start, end);
-    return `<div class="nx-alert ${sev}">
-      <div class="storm-head">${ICON.wx.snow}<div><b>${esc(a.event)}</b><span>${when(start)} – ${when(end)}</span></div></div>
-      <div class="nx-tiles">${amount ? tile(amount, 'NWS', 'nws') : ''}${atlas != null ? tile(inch(atlas), 'Atlas', 'atlas') : ''}</div>
-    </div>`;
-  }).join('');
-  const full = al.filter(x => x.a.description).map(({ a }) => `<details class="nx-full"><summary>Full ${esc(a.event.toLowerCase())}</summary><p>${esc(a.description.replace(/([^\n])\n(?!\n)/g, '$1 '))}</p><small>${esc(a.senderName || 'NWS')}</small></details>`).join('');
-  $('summary').innerHTML = `${alerts}<div class="nx-tiles">${tile(last == null ? '–' : `${last}"`, '24 h', 'last')}${blocks}</div>${dayColumns(b, al)}`;
-  $('nx-full').innerHTML = full;
+  const last = report?.last24 != null ? report.last24 : snotelDaily(data.snotel).at(-1)?.gain ?? null;
+  $('summary').innerHTML = next15(b, last);
   $('legend').innerHTML = snowLegend();
   fitStrips();
-  renderDayDetail(b);
-}
-// One column per ski day: the night before (moon) and the day (sun) as bars, under the day's total
-function dayColumns(b, al) {
-  const wins = al.map(({ start, end }) => [skiDay(localKey(new Date(Math.max(Date.now(), Date.parse(start))), R.tz)), skiDay(localKey(new Date(end), R.tz))]);
-  const per = d => [b.periods.find(p => !p.isDay && p.date === addDays(d.date, -1)), b.periods.find(p => p.isDay && p.date === d.date)];
-  const max = Math.max(2, ...b.days.flatMap(d => { const ps = per(d); return ps[0] || ps[1] ? ps.map(p => p?.snow || 0) : [d.snow || 0]; }));
-  const val = v => v >= 0.5 ? `${Math.round(v)}"` : v > 0.05 ? 'T' : '0';
-  const bar = (p, icon, cls = icon) => {
-    if (!p) return '<div class="tl-bar"></div>';
-    const v = p.snow || 0, rain = precipType(p) === 'rain' && (p.water || 0) >= 0.01;
-    return `<div class="tl-bar ${cls}"><span class="${v >= 0.5 || rain ? '' : 'zero'}">${icon ? ICON[icon] : ''}${rain && v < 0.5 ? 'R' : val(v)}</span><i class="t-${rain ? 'rain' : snowClass(p)}" style="height:${Math.max(3, 100 * (rain ? Math.max(v, 0.3) : v) / max)}%"></i></div>`;
-  };
-  return `<div class="st-scroll nx-scroll"><div class="tl nx-days">${b.days.map((d, i) => {
-    const [n, dy] = per(d), inWin = wins.some(([s, e]) => d.date >= s && d.date <= e), lr = likelyRange(d);
-    const bars = n || dy ? bar(n, 'moon') + bar(dy, 'sun') : bar(d, '', 'one');
-    const v = d.snow ?? 0;
-    return `<button class="tl-col${inWin ? ' in' : ''}${i === 5 || i === 10 ? ' wk' : ''}${v < 0.5 ? ' dry' : ''}" data-i="${i}" aria-label="${dow(d.date)} ${dom(d.date)}">
-      <div class="tl-tot"><b class="${isPowder(d.snow) ? 'c-pow' : ''}">${d.snow == null ? '–' : val(v)}</b>${lr && Math.round(lr[1]) > Math.round(lr[0]) ? `<small>${rangeText(d)}</small>` : '<small>&nbsp;</small>'}</div>
-      <div class="tl-bars">${bars}</div>
-      <div class="tl-day"><b>${d.date === b.today ? 'Today' : dow(d.date)}</b><span>${mdy(d.date)}</span></div>
-    </button>`;
-  }).join('')}</div></div>`;
-}
-function renderDayDetail(b) {
-  const i = Math.min(pickedDay, b.days.length - 1), d = b.days[i];
-  document.querySelectorAll('#summary .tl-col').forEach(c => c.classList.toggle('sel', +c.dataset.i === i));
-  if (!d) { $('day-detail').textContent = ''; return; }
-  const type = precipType(d), v = d.snow ?? 0;
-  const lr = likelyRange(d), mixRange = type === 'mix' && lr && lr[1] >= 0.5;
-  const what = type === 'none' ? 'No snow' : type === 'rain' && v < 0.5 ? `Rain, ${in2(d.water)}" water`
-    : mixRange ? `<b>${rangeText(d)}</b> snow, rain mixed in` : `${v < 0.5 ? 'Trace' : Math.round(v) + '"'} ${type === 'snow' ? 'snow' : PTYPE_NAME[type].toLowerCase()}`;
-  const parts = [`<b>${i === 0 ? 'Today' : `${dow(d.date)} ${dom(d.date)}`}</b>`, what];
-  if (lr && lr[1] >= 0.5 && !mixRange) parts.push(`likely <b>${rangeText(d)}</b>`);
-  if (d.ens) parts.push(`<span class="${d.ens.pPowder >= 40 ? 'pow' : ''}">${Math.round(d.ens.pPowder)}% chance of ${POWDER_IN}"+</span>`);
-  $('day-detail').innerHTML = parts.map(t => `<span class="nw">${t}</span>`).join(' · ');
 }
 
 // Day & night as a table you swipe sideways, one column per 12 hours under its date, with the row
@@ -300,7 +244,7 @@ function renderObserved(data) {
 
 const NWS_OFFICE = { SLC: 'Salt Lake City', REV: 'Reno' };
 function renderNws(data) {
-  const al = (data.alerts?.features || []).filter(f => !SNOW_ALERT.test(f.properties.event));   // snow alerts: the Next 15 days card
+  const al = (data.alerts?.features || []).filter(f => !SNOW_ALERT.test(f.properties.event));   // winter storm alerts are left out
   const until = t => t ? ` <span class="muted">until ${new Date(t).toLocaleString('en-US', { timeZone: R.tz, weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>` : '';
   $('alerts').innerHTML = al.map(({ properties: a }) => `<details class="alert"><summary><b>${esc(a.event)}</b>${until(a.ends || a.expires)}</summary>${a.description ? `<p>${esc(a.description)}</p>` : ''}<small>${esc(a.senderName || 'NWS')}</small></details>`).join('');
   const afd = data.afd?.productText;
@@ -312,17 +256,6 @@ function renderNws(data) {
     <details><summary>Full forecast discussion</summary><pre>${esc(afd)}</pre></details>`;
 }
 
-// ---------- alert helpers ----------
-const when = t => new Date(t).toLocaleString('en-US', { timeZone: R.tz, weekday: 'short', hour: 'numeric' });
-const inch = v => v == null ? '–' : `${Math.round(v)}"`;
-const mdy = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-
-// Atlas snow over the alert's hours (from now, if it has started); hour keys hold the hour before them
-function atlasBetween(b, start, end) {
-  const from = localKey(new Date(Math.max(Date.now(), Date.parse(start))), R.tz), to = localKey(new Date(end), R.tz);
-  const hs = b.allHours.filter(h => h.t > from && h.t <= to);
-  return hs.length ? hs.reduce((s, h) => s + (h.snow || 0), 0) : null;
-}
 let report = null, lastShown = null;
 
 // Weather video (Alta): the channel's newest upload as a still frame that starts YouTube's player
@@ -419,12 +352,33 @@ window.addEventListener('resize', () => { if (!$('t-map').hidden && tm.ready) ma
 // Extras from the worker: Alta's report and the weather video (Alta only). Each draws on its own;
 // one that fails leaves its part out.
 function loadExtras() {
+  renderSocial();
   if (R.id === 'alta') getJSON('api/report').then(r => {
     if (r.error) return;
     report = r;
     if (lastShown) renderSummary(lastShown.b, lastShown.data);
   }).catch(() => {});
   if (R.video) getJSON(`api/video?r=${R.id}`).then(v => { if (!v.error) renderVideo(v); }).catch(() => {});
+}
+
+// UDOT Cottonwoods on Instagram (Alta): Instagram's own profile embed, cut down to its row of newest
+// posts. Laid out 360 px wide, the embed's header is 146 px tall and each post 120 px square
+// (measured 2026-12-02, steady from 325 to 390 px); the frame is scaled to the card's width.
+const IG_W = 360, IG_HEAD = 146, IG_ROW = 120;
+function renderSocial() {
+  if (!R.instagram) return;
+  const box = $('ig-strip');
+  $('s-social').hidden = false;
+  $('ig-src').href = R.instagram;
+  box.innerHTML = `<iframe src="${esc(R.instagram)}embed/" title="UDOT Cottonwoods on Instagram" loading="lazy" scrolling="no"></iframe>`;
+  new ResizeObserver(fitSocial).observe(box);
+  fitSocial();
+}
+function fitSocial() {
+  const box = $('ig-strip'), f = box.querySelector('iframe'), s = box.clientWidth / IG_W;
+  if (!f || !s) return;
+  box.style.height = `${Math.round(IG_ROW * s)}px`;
+  f.style.transform = `translateY(${-IG_HEAD * s}px) scale(${s})`;
 }
 
 // ---------- resort header, opening day, cams ----------
@@ -619,10 +573,6 @@ document.querySelector('.tabs').addEventListener('click', ev => {
 });
 showTab(location.hash.slice(1));
 
-$('summary').addEventListener('click', ev => {
-  const c = ev.target.closest('.tl-col'); if (!c || !window.resortForecast) return;
-  pickedDay = +c.dataset.i; renderDayDetail(window.resortForecast);
-});
 $('refresh').addEventListener('click', () => load(true));
 $('jump').addEventListener('click', ev => {
   const d = ev.target.closest('[data-day]')?.dataset.day; if (!d || !window.resortForecast) return;

@@ -135,39 +135,8 @@ function expandNws(series, { spread = false, scale = 1, tz = TZ } = {}) {
   return out;
 }
 
-// ---------- NWS winter storm alerts ----------
+// ---------- NWS winter storm alerts (kept off the alert banner) ----------
 const SNOW_ALERT = /winter storm|winter weather|blizzard|heavy snow|snow squall|lake effect/i;
-// The snow amount in an NWS alert's text: the first "8 to 16 inches" in a sentence about snow, or,
-// when a sentence names the resort's area (resorts.json nwsArea), the amount it gives that area
-// ("locally higher amounts in excess of 20 inches for the Upper Cottonwoods")
-const AMT = /(?:(\d+(?:\.\d+)?) (?:to|and|-) (\d+(?:\.\d+)?)|(in excess of|over|more than|up to|around|near) (\d+(?:\.\d+)?)) (inch(?:es)?|feet|foot)\b/gi;
-function nwsAmount(text, area) {
-  const t = String(text || '').replace(/\s+/g, ' ');
-  let general = null;
-  for (const sen of t.split(/(?<=\.)\s|\s?\*\s/)) {
-    if (!/snow|accumulation/i.test(sen)) continue;
-    const found = [...sen.matchAll(AMT)].map(m => {
-      const k = /^f/i.test(m[5]) ? 12 : 1, w = (m[3] || '').toLowerCase();
-      return m[1] ? { at: m.index, lo: +m[1] * k, hi: +m[2] * k }
-        : { at: m.index, lo: /up to/.test(w) ? null : +m[4] * k, hi: /excess|over|more/.test(w) ? null : +m[4] * k };
-    });
-    if (!found.length) continue;
-    general ||= found[0];
-    const ai = area ? sen.toLowerCase().indexOf(area.toLowerCase()) : -1;
-    if (ai >= 0) return found.filter(x => x.at < ai).at(-1) || found.find(x => x.at > ai);
-  }
-  return general;
-}
-const amountText = a => !a ? null : a.hi == null ? `${a.lo}"+` : a.lo == null ? `≤${a.hi}"` : a.lo === a.hi ? `${a.lo}"` : `${a.lo}–${a.hi}"`;
-// The snow alerts in an api.weather.gov alerts answer, with their window and amount
-const ALERT_SHORT = { warning: 'Warning', watch: 'Watch', advisory: 'Advisory' };
-function stormAlerts(alerts, area) {
-  return (alerts?.features || []).map(f => f.properties).filter(a => SNOW_ALERT.test(a.event)).map(a => ({
-    a, start: a.onset || a.effective, end: a.ends || a.expires,
-    sev: /warning/i.test(a.event) ? 'warning' : /watch/i.test(a.event) ? 'watch' : 'advisory',
-    amount: amountText(nwsAmount(a.description, area)),
-  }));
-}
 
 // ---------- resorts ----------
 let resortsP = null;

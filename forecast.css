@@ -35,10 +35,6 @@
 #alerts .alert small { color: var(--muted); }
 
 /* ---------- snow summary: the shared strip (app.css), a line for the tapped day, the legend ---------- */
-.day-detail { margin: var(--sp-3) 0; min-height: 1.4em; font-size: var(--fs-md); line-height: 1.45; color: var(--muted); }
-.day-detail b { color: var(--text); font-weight: 700; }
-.day-detail .pow { color: var(--c-pow); font-weight: 650; }
-.day-detail .nw { white-space: nowrap; }
 
 /* ---------- day & night: a table swiped sideways, one column per 12 hours, row names pinned left ---------- */
 .dn-wrap { overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
@@ -213,75 +209,6 @@ html.lb-open, html.lb-open body { overflow: hidden; }
 .cam-age.old::before { background: var(--warn); }
 .lb-bar .cam-age { position: static; font-size: var(--fs-xs); }
 
-/* next 15 days, storm-card style: glow in the alert's colour (snow blue with no alert), the totals as
-   big numbers, then a column per ski day with night and day bars */
-.card.nx { --sc: var(--c-snow); position: relative; overflow: hidden; border: 1px solid color-mix(in srgb, var(--sc) 50%, transparent);
-  background: radial-gradient(120% 120% at 100% 0%, color-mix(in srgb, var(--sc) 24%, transparent), transparent 60%), linear-gradient(165deg, color-mix(in srgb, var(--sc) 11%, var(--surface-2)), var(--surface-2)); box-shadow: var(--shadow), 0 0 40px -12px color-mix(in srgb, var(--sc) 55%, transparent); }
-.card.nx.watch { --sc: #ffb067; }
-.card.nx.warning { --sc: #ff6b5e; }
-.card.nx.advisory { --sc: #9085e9; }
-.nx-alert { margin-bottom: var(--sp-3); padding: var(--sp-3); border-radius: var(--r-md); background: color-mix(in srgb, var(--sc) 13%, rgba(0, 0, 0, 0.18)); border: 1px solid color-mix(in srgb, var(--sc) 35%, transparent); }
-.nx-alert.warning { --sc: #ff6b5e; } .nx-alert.watch { --sc: #ffb067; } .nx-alert.advisory { --sc: #9085e9; }
-.storm-head { display: flex; align-items: center; gap: var(--sp-3); }
-.storm-head > svg { flex: 0 0 34px; width: 34px; height: 34px; padding: 7px; border-radius: 12px; color: var(--sc); background: color-mix(in srgb, var(--sc) 20%, transparent); }
-.storm-head b { display: block; font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 800; letter-spacing: -0.01em; color: var(--sc); }
-.storm-head span { color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
-.nx-tiles { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--sp-2); }
-.nx-alert .nx-tiles { margin-top: var(--sp-3); }
-.nx-tiles:empty { display: none; }
-.nx-tiles div { min-width: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: rgba(0, 0, 0, 0.24); }
-.nx-tiles b { display: block; font-family: var(--font-display); font-size: 28px; font-weight: 800; line-height: 1.05; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.nx-tiles .nws b { color: var(--sc); text-shadow: 0 0 18px color-mix(in srgb, var(--sc) 60%, transparent); }
-.nx-tiles .atlas b, .nx-tiles .last b { color: #7cc0ff; text-shadow: 0 0 18px rgba(80, 160, 255, 0.55); }
-.nx-tiles .pow b { color: var(--c-pow); text-shadow: 0 0 18px rgba(240, 138, 36, 0.6); }
-.nx-tiles span { display: block; color: var(--muted); font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nx-full { margin-top: var(--sp-2); font-size: var(--fs-sm); }
-.nx-full summary { cursor: pointer; color: var(--muted); font-weight: 650; }
-.nx-full p { margin: var(--sp-2) 0 var(--sp-1); white-space: pre-line; line-height: 1.45; }
-.nx-full small { color: var(--muted); }
-@media (max-width: 380px) { .nx-tiles b { font-size: 23px; } .nx-tiles div { padding: var(--sp-2); } }
-
-/* day columns: total and likely range, a moon bar and a sun bar, the day; alert days outlined */
-.nx-scroll { margin: var(--sp-3) calc(-1 * var(--sp-2)) 0; padding: 0 var(--sp-2); }
-.tl { display: grid; grid-auto-flow: column; grid-auto-columns: 50px; gap: 4px; }
-.tl-col { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 8px 2px 6px; border: 0; border-top: 3px solid transparent; border-radius: var(--r-md); background: none; color: inherit; font: inherit; cursor: pointer; scroll-snap-align: start; }
-.tl-col { position: relative; }
-.tl-col.wk::before { content: ""; position: absolute; left: -3px; top: 10px; bottom: 10px; border-left: 1px dashed var(--line-strong); }
-.tl-col.in { background: rgba(0, 0, 0, 0.22); border-top-color: var(--sc); }
-.tl-col.sel { background: color-mix(in srgb, var(--sc) 20%, rgba(0, 0, 0, 0.2)); }
-.tl-tot { text-align: center; line-height: 1.15; }
-.tl-tot b { display: block; font-family: var(--font-display); font-size: 21px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: #fff; text-shadow: 0 0 14px rgba(110, 180, 255, 0.55); }
-.tl-col.dry .tl-tot b { color: var(--faint); text-shadow: none; }
-.tl-tot b.c-pow { color: var(--c-pow); text-shadow: 0 0 16px rgba(240, 138, 36, 0.7); }
-.tl-tot small { display: block; color: var(--muted); font-size: 10.5px; font-weight: 650; white-space: nowrap; }
-.tl-bars { display: flex; align-items: flex-end; justify-content: center; gap: 3px; width: 100%; height: 120px; margin-top: 6px; }
-.tl-bar { flex: 1; max-width: 22px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
-.tl-bar.one { max-width: 30px; }
-.tl-bar span { display: flex; flex-direction: column; align-items: center; margin-bottom: 3px; font-size: 10.5px; font-weight: 750; line-height: 1.1; color: var(--text); font-variant-numeric: tabular-nums; }
-.tl-bar span.zero { color: var(--faint); }
-.tl-bar span svg { width: 13px; height: 13px; margin-bottom: 2px; }
-.tl-bar.sun span svg { color: #ffd35a; filter: drop-shadow(0 0 4px rgba(255, 211, 90, 0.8)); }
-.tl-bar.moon span svg { color: #b9c4ff; filter: drop-shadow(0 0 4px rgba(170, 185, 255, 0.7)); }
-.tl-bar span.zero svg { opacity: 0.55; filter: none; }
-.tl-bar i { display: block; width: 100%; border-radius: 5px 5px 2px 2px; }
-.tl-bar i.t-snow, .tl-bar i.t-none { background: linear-gradient(180deg, #8fd0ff, var(--c-snow)); box-shadow: 0 0 12px rgba(80, 160, 255, 0.45); }
-.tl-bar i.t-mix { background: linear-gradient(180deg, #c2b8ff, var(--c-mix)); box-shadow: 0 0 12px rgba(144, 133, 233, 0.45); }
-.tl-bar i.t-pow { background: linear-gradient(180deg, #ffc46b, var(--c-pow)); box-shadow: 0 0 14px rgba(240, 138, 36, 0.6); }
-.tl-bar i.t-rain { background: linear-gradient(180deg, #7fe0b0, var(--c-rain)); box-shadow: 0 0 12px rgba(63, 174, 122, 0.45); }
-.tl-bar i.t-none { opacity: 0.3; box-shadow: none; }
-.tl-day { margin-top: 6px; text-align: center; line-height: 1.2; }
-.tl-day b { display: block; font-size: var(--fs-sm); font-weight: 750; }
-.tl-day span { color: var(--muted); font-size: 10px; font-weight: 600; white-space: nowrap; }
-:root[data-theme="glare"] .card.nx { --sc: #0b5fc4; }
-:root[data-theme="glare"] .card.nx.watch, :root[data-theme="glare"] .nx-alert.watch { --sc: #a84f00; }
-:root[data-theme="glare"] .card.nx.warning, :root[data-theme="glare"] .nx-alert.warning { --sc: #b3140a; }
-:root[data-theme="glare"] .card.nx.advisory, :root[data-theme="glare"] .nx-alert.advisory { --sc: #5b4fc9; }
-:root[data-theme="glare"] .nx-tiles div, :root[data-theme="glare"] .tl-col.in { background: rgba(255, 255, 255, 0.6); }
-:root[data-theme="glare"] .nx-tiles b, :root[data-theme="glare"] .tl-tot b { text-shadow: none; }
-:root[data-theme="glare"] .nx-tiles .atlas b, :root[data-theme="glare"] .nx-tiles .last b { color: #0b5fc4; }
-:root[data-theme="glare"] .tl-tot b { color: var(--text); }
-:root[data-theme="glare"] .tl-bar.sun span svg { color: #c98a00; filter: none; }
-:root[data-theme="glare"] .tl-bar.moon span svg { color: #5b4fc9; filter: none; }
 
 /* weather video: still frame and title */
 .vid { border-radius: var(--r-lg); }
@@ -318,3 +245,11 @@ html.lb-open, html.lb-open body { overflow: hidden; }
   #alerts .alert { --gut: var(--sp-3); }
   .card { padding: var(--sp-3); }
 }
+
+/* UDOT Cottonwoods on Instagram (Alta): Instagram's own profile embed, laid out 360 px wide and scaled
+   to the card (forecast.js fitSocial), showing only its row of newest posts */
+.ig-strip { position: relative; overflow: hidden; border-radius: var(--r-md); background: var(--surface-3); }
+.ig-strip iframe { position: absolute; top: 0; left: 0; width: 360px; height: 300px; border: 0; transform-origin: 0 0; }
+.ig-head { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-sm); font-weight: 650; text-decoration: none; }
+.ig-head svg { width: 18px; height: 18px; }
+.ig-head:hover { color: var(--text); }

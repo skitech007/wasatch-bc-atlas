@@ -34,12 +34,10 @@
 
   <main class="page-main">
     <div class="tab-panel" id="t-snow" role="tabpanel">
-      <section class="card" id="s-summary">
+      <section class="card nx" id="s-summary">
         <div class="card-head"><h2>Next 15 days</h2><span id="opening"></span></div>
         <div id="summary"><div class="skeleton sk-block"></div></div>
-        <p class="day-detail" id="day-detail" aria-live="polite"></p>
         <div id="legend"></div>
-        <div id="nx-full"></div>
       </section>
 
       <section class="card" id="s-periods">
@@ -50,6 +48,11 @@
       <section class="card" id="s-video" hidden>
         <div class="card-head"><h2>Weather video</h2><a class="muted vid-src" id="video-src" target="_blank" rel="noopener"></a></div>
         <div id="video"></div>
+      </section>
+
+      <section class="card" id="s-social" hidden>
+        <div class="card-head"><h2>UDOT Cottonwoods</h2><a class="ig-head" id="ig-src" target="_blank" rel="noopener" aria-label="@udotcottonwoods on Instagram"><i data-icon="instagram"></i>@udotcottonwoods</a></div>
+        <div class="ig-strip" id="ig-strip"></div>
       </section>
     </div>
 

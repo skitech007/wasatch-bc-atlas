@@ -16,17 +16,7 @@
 .star.on { color: #f2c94c; }
 .star.on svg { fill: currentColor; }
 
-/* the strip sits above the card's link so it can be swiped sideways (resorts.js opens the forecast on a tap) */
-.rcard .strip { position: relative; z-index: 2; margin-top: var(--sp-3); cursor: pointer; }
-.rcard .sb { --sb-h: 128px; }
+/* the days sit above the card's link so they can be swiped sideways (resorts.js opens the forecast on a tap) */
+.rcard .nx15 { position: relative; z-index: 2; margin-top: var(--sp-3); cursor: pointer; }
 .rc-wait { margin: var(--sp-3) 0 0; }
 .rc-wait .skeleton { margin-top: var(--sp-2); }
-
-/* NWS winter storm alert on a card: "Watch 20"+" */
-.alert-pill { --ac: #ffb067; background: color-mix(in srgb, var(--ac) 16%, transparent); color: var(--ac); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ac) 50%, transparent); }
-.alert-pill.warning { --ac: #ff6b5e; }
-.alert-pill.advisory { --ac: #b3a9ff; }
-.alert-pill b { font-weight: 800; }
-:root[data-theme="glare"] .alert-pill { --ac: #a84f00; }
-:root[data-theme="glare"] .alert-pill.warning { --ac: #b3140a; }
-:root[data-theme="glare"] .alert-pill.advisory { --ac: #5b4fc9; }

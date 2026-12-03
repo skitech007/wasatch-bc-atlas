@@ -1,6 +1,6 @@
-// Daily snow as solid bars, one colour per day: blue snow, purple snow/rain mix, green rain, and
-// orange for a 6"+ day. Shared by the home screen, the resorts list and each resort's forecast page.
-// Days come from build() in forecast-data.js.
+// Next 15 days, the snow colours (blue snow, purple snow/rain mix, green rain, orange for a 6"+ day) and
+// the weather glyphs, shared by the resorts list and each resort's forecast page. Days and 12-hour
+// periods come from build() in forecast-data.js.
 
 // What falls: from the share of the water that comes down as snow (null when dry)
 function precipType({ snow, water, frac }) {
@@ -34,42 +34,39 @@ function rangeText(d) {
   return d.snow == null ? '–' : `${Math.round(d.snow)}"`;
 }
 
-// The bars under snowStrip()'s block headers, one column a day with a big one-letter day label
-// (weekends in bold). max: inches at full height. marks: indexes that start a new 5-day block
-// (dashed line before them). tipAttr: the attribute that carries each day's hover text.
-// Each bar is labelled with its inches, without the inch mark (the legend says inches), so two-digit
-// neighbours never run together.
-function snowBars(days, { max, marks = [5, 10], todayFirst = true, tipAttr = 'title' } = {}) {
-  const top = max ?? Math.max(4, ...days.map(d => d.snow || 0));
-  return `<div class="sb" style="--n:${days.length}">${days.map((d, i) => {
-    const v = d.snow || 0, cls = snowClass(d), type = precipType(d);
-    const lr = likelyRange(d);
-    const tip = `${dow(d.date)} ${dom(d.date)}: ${v.toFixed(1)}" ${type === 'none' ? '' : PTYPE_NAME[type].toLowerCase()}`
-      + (lr && lr[1] >= 0.5 ? ` · likely ${rangeText(d)}` : '')
-      + (d.ens ? ` · ${Math.round(d.ens.pPowder)}% chance of ${POWDER_IN}"+` : '');
-    // A rain/snow mix day shows its likely range, not one number: a degree either way swings it
-    const label = type === 'rain' && v < 0.5 ? '<small>rain</small>'
-      : type === 'mix' && lr && Math.round(lr[1]) > Math.round(lr[0]) ? rangeText(d).replace('"', '') : snowLabel(v).replace('"', '');
-    return `<div class="sb-col${todayFirst && i === 0 ? ' today' : ''}${marks.includes(i) ? ' wk' : ''}" data-i="${i}" ${tipAttr}="${tip.replace(/"/g, '&quot;')}">
-      <div class="sb-area"><i class="t-${cls}" style="height:${type === 'none' ? 0 : Math.max(4, Math.min(100, 100 * v / top))}%">${label === '' ? '' : `<span class="sb-v">${label}</span>`}</i></div>
-      <span class="sb-d${/Sat|Sun/.test(dow(d.date)) ? ' we' : ''}">${dow(d.date)[0]}<b>${dom(d.date)}</b></span>
-    </div>`;
-  }).join('')}</div>`;
-}
+const mdy = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
-// The 15 days as a strip you swipe sideways, so each day gets a readable column and a phone shows
-// about a week at a time: the snow measured in the last 24 h, then each 5-day block with its total
-// over its bars. last: snotelDaily()'s latest day at the resort's SNOTEL (leave it out to drop that
-// box). Call fitStrips() after putting one on the page.
-function snowStrip(days, { last, tipAttr = 'title' } = {}) {
-  const max = Math.max(4, ...days.map(d => d.snow || 0));
-  const heads = [[0, 5, 'Next 1–5 days'], [5, 10, 'Days 6–10'], [10, 15, 'Days 11–15']].filter(([a]) => a < days.length).map(([a, z, label]) => {
-    const ds = days.slice(a, z), tot = ds.reduce((s, d) => s + (d.snow || 0), 0);
-    const short = ds.some(d => d.snow == null) ? '<sup title="Some models end before these days">*</sup>' : '';
-    return `<div class="st-g${a ? ' wk' : ''}" style="grid-column:${a + 1} / span ${ds.length}"><span>${label}</span><b class="${Math.round(tot) >= 12 ? 'pow' : ''}">${Math.round(tot)}"${short}</b></div>`;
+// Next 15 days: the snow in the last 24 h and the three 5-day totals as big numbers (12"+ in orange),
+// then every ski day (6 pm to 6 pm) as a column you swipe sideways. last: inches in the last 24 h, or
+// null. Put it in an element with class nx for the glow; call fitStrips() after it's on the page.
+function next15(b, last) {
+  const tile = (v, l, cls = '') => `<div${cls ? ` class="${cls}"` : ''}><b>${v}</b><span>${l}</span></div>`;
+  const blocks = [[0, 5, '1–5'], [5, 10, '6–10'], [10, 15, '11–15']].filter(([a]) => a < b.days.length).map(([a, z, l]) => {
+    const tot = Math.round(b.days.slice(a, z).reduce((s, d) => s + (d.snow || 0), 0));
+    return tile(`${tot}"`, l, tot >= 12 ? 'pow' : '');
   }).join('');
-  const now = last === undefined ? '' : `<div class="st-now"><span>Last 24 h</span><b class="${last?.gain ? '' : 'dim'}">${last ? last.gain + '"' : '–'}</b></div>`;
-  return `<div class="strip"><div class="st-scroll"><div class="st-track">${now}<div class="st-days" style="--n:${days.length}"><div class="st-heads">${heads}</div>${snowBars(days, { max, tipAttr })}</div></div></div></div>`;
+  return `<div class="nx-tiles">${tile(last == null ? '–' : `${Math.round(last)}"`, '24 h', 'last')}${blocks}</div>${dayColumns(b)}`;
+}
+// One column per ski day: its total and likely range, then the night before (moon) and the day (sun)
+// as bars, all on one scale. A day the 12-hour periods don't reach (past ~7 days) gets one bar.
+function dayColumns(b) {
+  const per = d => [b.periods.find(p => !p.isDay && p.date === addDays(d.date, -1)), b.periods.find(p => p.isDay && p.date === d.date)];
+  const max = Math.max(2, ...b.days.flatMap(d => { const ps = per(d); return ps[0] || ps[1] ? ps.map(p => p?.snow || 0) : [d.snow || 0]; }));
+  const val = v => v >= 0.5 ? `${Math.round(v)}"` : v > 0.05 ? 'T' : '0';
+  const bar = (p, icon, cls = icon) => {
+    if (!p) return '<div class="tl-bar"></div>';
+    const v = p.snow || 0, rain = precipType(p) === 'rain' && (p.water || 0) >= 0.01;
+    return `<div class="tl-bar ${cls}"><span class="${v >= 0.5 || rain ? '' : 'zero'}">${icon ? ICON[icon] : ''}${rain && v < 0.5 ? 'R' : val(v)}</span><i class="t-${rain ? 'rain' : snowClass(p)}" style="height:${Math.max(3, 100 * (rain ? Math.max(v, 0.3) : v) / max)}%"></i></div>`;
+  };
+  return `<div class="st-scroll nx-scroll"><div class="tl nx-days">${b.days.map((d, i) => {
+    const [n, dy] = per(d), lr = likelyRange(d), v = d.snow ?? 0;
+    const bars = n || dy ? bar(n, 'moon') + bar(dy, 'sun') : bar(d, '', 'one');
+    return `<div class="tl-col${i === 5 || i === 10 ? ' wk' : ''}${v < 0.5 ? ' dry' : ''}" role="group" aria-label="${dow(d.date)} ${dom(d.date)}">
+      <div class="tl-tot"><b class="${v >= POWDER_IN - 0.5 ? 'c-pow' : ''}">${d.snow == null ? '–' : val(v)}</b>${lr && Math.round(lr[1]) > Math.round(lr[0]) ? `<small>${rangeText(d)}</small>` : '<small>&nbsp;</small>'}</div>
+      <div class="tl-bars">${bars}</div>
+      <div class="tl-day"><b>${d.date === b.today ? 'Today' : dow(d.date)}</b><span>${mdy(d.date)}</span></div>
+    </div>`;
+  }).join('')}</div></div>`;
 }
 // Fade a strip's right edge while there are more days off screen to swipe to
 const fitStrip = s => s.classList.toggle('at-end', s.scrollLeft + s.clientWidth >= s.scrollWidth - 4);
@@ -98,32 +95,4 @@ function wxKind({ snow, water, frac, cc, isDay }) {
 function wxIcon(x) {
   const [k, name] = wxKind(x);
   return k ? `<span class="wx wx-${k}" role="img" aria-label="${name}" title="${name}">${globalThis.ICON?.wx?.[k] || ''}</span>` : '';
-}
-
-// Today's day and night periods, or tomorrow's once today's daytime is over (after 6 pm)
-function dayAhead(b) {
-  const pick = date => ({ day: b.periods.find(p => p.isDay && p.date === date), night: b.periods.find(p => !p.isDay && p.date === date) });
-  const t = pick(b.today);
-  return t.day ? { label: 'Today', ...t } : { label: 'Tomorrow', ...pick(addDays(b.today, 1)) };
-}
-
-// The biggest run of consecutive 2"+ days in the next 15. A day under 2" ends a storm, so the 1–2"
-// days the ensemble average spreads past day 7 do not chain into one long "storm".
-// Returns null when no day reaches 2"; `first` says whether it is also the next storm.
-function biggestStorm(days) {
-  const runs = [];
-  let cur = null;
-  days.forEach((d, i) => {
-    if ((d.snow || 0) >= 2) {
-      cur ||= { from: i, to: i, total: 0, peak: d, pow: 0 };
-      cur.to = i; cur.total += d.snow;
-      if (d.snow > cur.peak.snow) cur.peak = d;
-      cur.pow = Math.max(cur.pow, d.ens?.pPowder ?? 0);
-    } else if (cur) { runs.push(cur); cur = null; }
-  });
-  if (cur) runs.push(cur);
-  if (!runs.length) return null;
-  const s = runs.reduce((a, r) => r.total > a.total ? r : a);
-  const a = days[s.from].date, z = days[s.to].date;
-  return { ...s, first: s === runs[0], when: s.from === s.to ? `${dow(a)} ${dom(a)}` : `${dow(a)} ${dom(a)} – ${dow(z)} ${dom(z)}` };
 }

@@ -13,8 +13,8 @@ Then open http://localhost:8080.
 ## Files
 
 - `index.html`, `home.css`: home screen, three tiles: Resorts, Backcountry, Forecast Accuracy. Every other page has a tab bar for the same three (`theme.js`), and pages cross-fade where the browser supports view transitions
-- `resorts.html`, `resorts.css`, `resorts.js`: the four Cottonwood resorts as cards (last 24 h, 15-day bars, next storm, opening day); starred ones sort first, each opens its forecast
-- `snowbars.js`: the daily snow bars shared by home, resorts and forecast pages, coloured by what falls (snow, mix, rain, 6"+ day)
+- `resorts.html`, `resorts.css`, `resorts.js`: the resorts as cards, each with its Next 15 days (last 24 h, the three 5-day totals, a night and a day bar per ski day) and opening day; starred ones sort first, each opens its forecast
+- `snowbars.js`: the Next 15 days shared by the resorts list and the forecast pages, the snow colours (snow, mix, rain, 6"+ day) and the weather glyphs
 - `backcountry.html`, `backcountry.css`, `app.css`: the 3D map; phone bottom sheet with Tours / Tour / Map tabs
 - `app.js`: map, layers, avalanche rose, tours, and the tour card (distance, gain, time, high point; Start tour records your GPS track on the phone, Past tours lists those recordings, Learn more folds the profile, hazard numbers, runs, UAC slides and sources)
 - `risk.js`, `avalanche.js`: the Avalanche sheet (today's UAC rating, the last 7 days, four red-flag numbers, UAC's YouTube videos) and its red-flag thresholds
@@ -23,7 +23,7 @@ Then open http://localhost:8080.
 - `dem.js`: terrain maths shared by the page and workers (Terrarium decode, Horn slope/aspect)
 - `tile-worker.js`: renders slope / aspect / rose-match tiles off the main thread
 - `lib/`: MapLibre GL JS 5.24.0, unchanged from the npm package (BSD-3 licence alongside), served with the app so the map doesn't depend on a CDN
-- `forecast.html`, `forecast.css`, `forecast.js`: one resort's snow forecast, `forecast.html?r=alta|snowbird|brighton|solitude|palisades` (next 15 days with any winter storm alert, NWS vs Atlas, and a night/day bar per ski day; day/night, weather video, hourly, live cams with picture age, trail map, observed, NWS discussion, models)
+- `forecast.html`, `forecast.css`, `forecast.js`: one resort's snow forecast, `forecast.html?r=alta|snowbird|brighton|solitude|palisades` (next 15 days with a night/day bar per ski day; day/night, weather video, UDOT Cottonwoods' newest Instagram posts (Alta), hourly, live cams with picture age, trail map, observed, NWS discussion, models)
 - `forecast-data.js`: fetches and blends the forecast data for a resort; shared by the forecast, resorts and home pages and the map panel
 - `data/resorts.json`: each resort's forecast point, SNOTEL, NWS grid, base/peak, opening day and cams, with sources
 - `snow.js`: snow maths (Alta's measured snow-to-water ratio, rain/snow split, Kuchera for Palisades Tahoe, weighted blends)
@@ -62,8 +62,7 @@ No invented data. Every number comes from one of these sources:
 | Live cams | Alta's and Snowbird's own cam pictures (Alta: alta.com/weather, its DigitalOcean and PrismCam feeds; Snowbird: snowbird.com webcams, HDRelay), shown as published and reloaded every minute; Brighton's and Solitude's own YouTube live streams, in YouTube's player; Palisades Tahoe's cams load inside its own page, so the app links there |
 | Snow level, NWS snow, alerts, forecast discussion | NWS api.weather.gov, each resort's grid cell (Alta SLC 108,167; Snowbird 107,166; Brighton 110,166; Solitude 109,167) |
 | Observed snow | Each resort's SNOTEL (above), fetched live |
-| Alta snow report ("Now" card) | Alta's own report on alta.com/weather (the `window.Alta` data its page is built from): 24 h snow, storm total, base, season total, mid (9,662 ft) and top-of-Collins (10,443 ft) temperatures, wind, road status, lifts and runs open; read by the worker (`/api/report`), cached 15 min. Other resorts: their SNOTEL and the forecast's current hour |
-| Storm alert amounts | The NWS alert's own text: its "X to Y inches" for snow, or the amount it gives the Upper Cottonwoods when it names them (`nwsArea` in `data/resorts.json`). Atlas's number is its hourly snow summed over the alert's hours; the timeline under it is Atlas's own night and day snow for each ski day around the alert. Also shown on the Resorts cards |
+| Alta snow report (24 h on Next 15 days, Report tab) | Alta's own report on alta.com/weather (the `window.Alta` data its page is built from): 24 h snow, storm total, base, season total, mid (9,662 ft) and top-of-Collins (10,443 ft) temperatures, wind, road status, lifts and runs open; read by the worker (`/api/report`), cached 15 min. Other resorts: their SNOTEL and the forecast's current hour |
 | Trail map (Alta) | Alta's 2026–27 trail map as published on alta.com/plan-your-trip (the image shown there, and the PDF it links to), loaded from Alta's own image host |
 | Weather video (Alta) | Meteorologist Chris Tomer's daily Mountain Weather Update (YouTube @TheChristomer): newest uploads from the channel's public YouTube feed via the worker (`/api/video`, cached 30 min), played in YouTube's player |
 | Cam picture age | Each cam picture's Last-Modified header, read by the worker (`/api/camtimes`); PrismCam's clock runs ahead, so Alta's Mount Baldy and Albion Basin show none |
@@ -71,7 +70,7 @@ No invented data. Every number comes from one of these sources:
 | Wind correction (Alta only) | Learned nightly from NWS station HDP (Hidden Peak) vs saved Alta forecasts |
 | Avalanche danger and history | Utah Avalanche Center via the avalanche.org public API (overall rating only; the rose and problems need a UAC API token). The line under the rating is the first sentence of the danger scale's travel advice (avalanche.org) |
 | Avalanche videos | Utah Avalanche Center's YouTube channel (@UtahAvalancheCenter), its uploads playlist in YouTube's player |
-| Road status link (Alta page) | UDOT Cottonwoods on Instagram (@udotcottonwoods), linked only |
+| Road status (Alta page) | UDOT Cottonwoods on Instagram (@udotcottonwoods): Instagram's own profile embed (instagram.com/udotcottonwoods/embed), cropped to its row of newest posts, and a link |
 | Red-flag thresholds | avalanche.org "Loading / Loading Rate" (12" new snow or 1" water in 24 h); Avalanche Canada glossary, wind transport (25–40 km/h ≈ 15 mph+) |
 | Terrain class (ATES) and runout reach | AutoATES v2.0 method and default thresholds (Toft et al. 2024, github.com/AutoATES/AutoATES-v2.0), simplified; USFS/NLCD Tree Canopy Cover 2025 |
 | Tour endpoints | OpenStreetMap (© OpenStreetMap contributors, ODbL), USGS GNIS, the WBSkiing.com location list, Powder Project; ids in `tools/tours.json`. A few objectives are the highest ground within 250–450 m of a sourced point (labelled so). Lines are computed, not surveyed, except Suicide Chute (OpenStreetMap way 1382646254) |
@@ -120,6 +119,6 @@ Fork the repo and open a pull request against `main`. Keep to the data rule abov
 
 ## License
 
-The code is MIT licensed (`LICENSE`). MapLibre GL JS in `lib/` keeps its own BSD-3 licence. The files in `data/` and `tiles/` are derived from the sources in the table above and stay under those sources' terms, including OpenStreetMap data (© OpenStreetMap contributors, ODbL). Tour notes paraphrase and link the pages they came from. Resort logos are each resort's trademark, so they aren't in the repo: `logos/` is git-ignored, and without it the app shows each resort's initials instead. The home-screen app icon is Alta's own (alta.com/icons/android-chrome-512x512.png, saved as `logos/app-icon-512.png` and scaled to 192 and 180); a copy without `logos/` can point the `apple-touch-icon` links and `manifest.webmanifest` back at the plain `icon-*.png` files. The Alta stickers on the home page's Resorts and Backcountry tiles (`logos/tile-resorts.png`, `logos/tile-backcountry.png`) are cut out of pictures Matt supplied; without them the tiles show their plain art.
+The code is MIT licensed (`LICENSE`). MapLibre GL JS in `lib/` keeps its own BSD-3 licence. The files in `data/` and `tiles/` are derived from the sources in the table above and stay under those sources' terms, including OpenStreetMap data (© OpenStreetMap contributors, ODbL). Tour notes paraphrase and link the pages they came from. Resort logos are each resort's trademark, so they aren't in the repo: `logos/` is git-ignored, and without it the app shows each resort's initials instead. The home-screen app icon is Alta's own (alta.com/icons/android-chrome-512x512.png, saved as `logos/app-icon-512.png` and scaled to 192 and 180); a copy without `logos/` can point the `apple-touch-icon` links and `manifest.webmanifest` back at the plain `icon-*.png` files. The home page's Resorts and Backcountry tiles use pictures Matt supplied, also kept in `logos/`: the two photos (`tile-resorts-photo.webp`, `tile-backcountry-photo.webp`), the Alta mountain sticker (`tile-alta-sticker.png`) and the Cottonwood Canyons "Roads to Recreation" seal (`tile-cottonwood.png`), each cut out of its background; without them the tiles show their plain art.
 
 This is a planning aid, not an avalanche forecast. Check the Utah Avalanche Center and make your own decisions in the field.
