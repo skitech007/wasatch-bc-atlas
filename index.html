@@ -32,7 +32,25 @@
       <span class="go"><i data-icon="chev"></i></span>
     </a>
     <a href="scorecard.html" class="tile accuracy">
-      <svg class="ridge" viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true"><path d="M0 122 36 98l34 18 44-38 40 30 36-40 42 36 46-46 40 36 36-14 46 26v112H0z"/><path d="M0 162l48-26 40 18 54-34 44 28 52-28 50 30 48-24 64 30v44H0z"/></svg>
+      <svg class="fx" viewBox="0 0 400 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <linearGradient id="fx-floor" x1="0" y1="122" x2="0" y2="200" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3cf2ff" stop-opacity="0"/><stop offset="0.35" stop-color="#3cf2ff" stop-opacity="0.55"/><stop offset="1" stop-color="#b56bff" stop-opacity="0.9"/></linearGradient>
+          <radialGradient id="fx-sun" cx="0.5" cy="1" r="0.9"><stop offset="0" stop-color="#ff4fd8" stop-opacity="0.75"/><stop offset="0.45" stop-color="#7a3cff" stop-opacity="0.25"/><stop offset="1" stop-color="#7a3cff" stop-opacity="0"/></radialGradient>
+          <linearGradient id="fx-sweep" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3cf2ff" stop-opacity="0"/><stop offset="1" stop-color="#3cf2ff" stop-opacity="0.45"/></linearGradient>
+          <filter id="fx-glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        </defs>
+        <ellipse cx="200" cy="122" rx="230" ry="70" fill="url(#fx-sun)"/>
+        <g class="fx-radar" transform="translate(318 58)">
+          <circle r="16"/><circle r="32"/><circle r="48"/><path d="M-54 0H54M0 -54V54"/>
+          <path class="fx-beam" d="M0 0 L50 -12 A51 51 0 0 1 50 12 Z" fill="url(#fx-sweep)"/>
+        </g>
+        <g class="fx-floor" stroke="url(#fx-floor)"><path d="M92 122 L-640 200"/><path d="M101 122 L-570 200"/><path d="M110 122 L-500 200"/><path d="M119 122 L-430 200"/><path d="M128 122 L-360 200"/><path d="M137 122 L-290 200"/><path d="M146 122 L-220 200"/><path d="M155 122 L-150 200"/><path d="M164 122 L-80 200"/><path d="M173 122 L-10 200"/><path d="M182 122 L60 200"/><path d="M191 122 L130 200"/><path d="M200 122 L200 200"/><path d="M209 122 L270 200"/><path d="M218 122 L340 200"/><path d="M227 122 L410 200"/><path d="M236 122 L480 200"/><path d="M245 122 L550 200"/><path d="M254 122 L620 200"/><path d="M263 122 L690 200"/><path d="M272 122 L760 200"/><path d="M281 122 L830 200"/><path d="M290 122 L900 200"/><path d="M299 122 L970 200"/><path d="M308 122 L1040 200"/><path d="M0 123.2H400"/><path d="M0 126.5H400"/><path d="M0 131.7H400"/><path d="M0 138.7H400"/><path d="M0 147.5H400"/><path d="M0 158.1H400"/><path d="M0 170.4H400"/><path d="M0 184.4H400"/><path d="M0 200.0H400"/></g>
+        <path class="fx-peaks" filter="url(#fx-glow)" d="M0 122 L28 108 L46 114 L74 92 L96 104 L122 78 L146 98 L170 84 L196 64 L222 90 L246 80 L270 98 L296 86 L320 104 L352 94 L378 110 L400 104"/>
+        <path class="fx-peaks2" d="M0 122 L40 116 L70 104 L104 112 L140 96 L176 106 L214 94 L250 106 L292 100 L330 112 L370 106 L400 114"/>
+        <path class="fx-fc" filter="url(#fx-glow)" d="M150 66 C178 46 204 58 230 40 S286 22 312 34 S360 52 392 30"/>
+        <g class="fx-obs" filter="url(#fx-glow)"><circle cx="162" cy="60" r="2.6"/><circle cx="192" cy="54" r="2.6"/><circle cx="226" cy="44" r="2.6"/><circle cx="262" cy="30" r="2.6"/><circle cx="296" cy="34" r="2.6"/><circle cx="330" cy="40" r="2.6"/><circle cx="364" cy="44" r="2.6"/></g>
+        <rect class="fx-scan" x="0" y="0" width="400" height="2"/>
+      </svg>
       <span class="glyph"><i data-icon="target"></i></span>
       <span class="tile-title">Forecast Accuracy</span>
       <span class="go"><i data-icon="chev"></i></span>
