@@ -114,31 +114,70 @@ function renderPeriods(b) {
     </tbody></table></div>`;
 }
 
-// Hourly: one day at a time (chips pick the day), hours down the page so nothing scrolls sideways
+// Hourly: one day at a time (chips pick the day; Today is the next 24 hours). Its snow, high, low
+// and top gust up top, then the hours as columns you swipe through: weather, a temperature line,
+// snow bars, wind (arrow, speed, gust), chance and snow level. Row names stay pinned on the left.
 let hourlyDay = null;
+const HX_W = 46;   // px per hour column
 function renderHourly(b) {
   const days = b.days.map(d => d.date);
   if (!hourlyDay || !days.includes(hourlyDay)) hourlyDay = b.today;
   $('jump').innerHTML = days.map(d => `<button role="tab" data-day="${d}" aria-selected="${d === hourlyDay}">${d === b.today ? 'Today' : dow(d) + ' ' + dom(d)}</button>`).join('');
-  const hs = b.hours.filter(h => dateOf(h.t) === hourlyDay);
-  const snowBg = h => h.snow >= 0.05 ? `background: color-mix(in oklab, var(--c-snow) ${Math.min(75, 20 + Math.round(h.snow * 60))}%, transparent)` : '';
-  $('hourly').innerHTML = `<div class="hhead"><span>Time</span><span></span><span>Temp</span><span>Snow"</span><span>Prec</span><span>Wind mph</span><span class="sl">Snow lvl</span><span class="x">Feels</span><span class="x">Cloud</span><span class="x">Ratio</span></div>
-    <div class="hlist">${hs.map(h => {
-      const hr = hourOf(h.t), now = h.t === b.nowKey;
-      return `<div class="hrow${now ? ' now' : ''}"${now ? ' id="h-now"' : ''}>
-        <span class="t">${hourLabel(hr)}${now ? '<small>Now</small>' : ''}</span>
-        ${wxIcon({ ...h, isDay: hr >= 7 && hr < 19 }) || '<span></span>'}
-        <span class="tmp">${r0(h.tempF)}°</span>
-        <span class="sn${h.snow >= 0.05 ? '' : ' zero'}" style="${snowBg(h)}">${h.snow == null ? '–' : h.snow.toFixed(1)}</span>
-        <span class="pc">${h.chance == null ? '–' : Math.round(h.chance) + '%'}</span>
-        <span class="wd"><b>${wind(h.wd, h.ws)}</b>${h.wg ? ` g${r0(h.wg)}` : ''}</span>
-        <span class="sl">${h.snowLevel != null ? (Math.round(h.snowLevel / 100) * 100).toLocaleString() : h.fz != null ? 'FzL ' + (Math.round(h.fz / 100) * 100).toLocaleString() : '–'}</span>
-        <span class="x">${r0(h.app)}°</span>
-        <span class="x">${r0(h.cc)}%</span>
-        <span class="x">${h.slr ? Math.round(h.slr) + ':1' : '–'}</span>
-      </div>`;
-    }).join('') || '<p class="muted">No hourly data for this day.</p>'}</div>`;
-  $('hourly-day').textContent = hourlyDay === b.today ? 'Today' : `${dow(hourlyDay)} ${dom(hourlyDay)}`;
+  $('hourly-day').textContent = hourlyDay === b.today ? 'Next 24 h' : `${dow(hourlyDay)} ${dom(hourlyDay)}`;
+  const hs = hourlyDay === b.today ? b.hours.filter(h => h.t >= b.nowKey).slice(0, 24) : b.hours.filter(h => dateOf(h.t) === hourlyDay);
+  if (!hs.length) { $('hourly').innerHTML = '<p class="muted">No hourly data for this day.</p>'; centreJump(); return; }
+
+  const temps = hs.map(h => h.tempF).filter(v => v != null), gusts = hs.map(h => h.wg).filter(v => v != null);
+  const snowTot = hs.reduce((s, h) => s + (h.snow || 0), 0);
+  const tile = (v, l, cls = '') => `<div${cls ? ` class="${cls}"` : ''}><b>${v}</b><span>${l}</span></div>`;
+  const top = `<div class="nx-tiles hx-tiles">${tile(snowTot >= 0.05 ? `${snowTot < 0.95 ? snowTot.toFixed(1) : Math.round(snowTot)}"` : '0"', 'Snow', snowTot >= POWDER_IN - 0.5 ? 'pow' : 'snow')}${temps.length ? tile(`${Math.round(Math.max(...temps))}°`, 'High', 'hi') + tile(`${Math.round(Math.min(...temps))}°`, 'Low', 'lo') : ''}${gusts.length ? tile(Math.round(Math.max(...gusts)), 'Gusts', 'gust') : ''}</div>`;
+
+  const n = hs.length, W = n * HX_W, cx = i => i * HX_W + HX_W / 2;
+  const cols = f => hs.map((h, i) => `<div class="hx-c">${f(h, i)}</div>`).join('');
+  const row = (title, cls, body) => `<div class="hx-t">${title}</div><div class="hx-r ${cls}">${body}</div>`;
+
+  // temperature: a line through every hour, warm colour above freezing and cold below
+  const tv = hs.map(h => h.tempF);
+  const known = tv.filter(v => v != null);
+  let tempRow = '';
+  if (known.length) {
+    const lo = Math.min(...known) - 2, hi = Math.max(...known) + 2, H = 66, T = 18, B = H - 6;
+    const y = v => T + (B - T) * (hi - v) / Math.max(1, hi - lo);
+    const pts = tv.map((v, i) => v == null ? null : [cx(i), y(v)]);
+    let d = '', pen = false;
+    pts.forEach(p => { if (!p) { pen = false; return; } d += `${pen ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`; pen = true; });
+    const fz = y(32), off = Math.max(0, Math.min(1, (fz - T) / (B - T)));
+    tempRow = `<svg class="hx-temp" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">
+      <defs><linearGradient id="hx-tg" gradientUnits="userSpaceOnUse" x1="0" y1="${T}" x2="0" y2="${B}"><stop offset="0" stop-color="#ffb067"/><stop offset="${off}" stop-color="#ffb067"/><stop offset="${off}" stop-color="#7cc0ff"/><stop offset="1" stop-color="#7cc0ff"/></linearGradient></defs>
+      ${lo < 32 && hi > 32 ? `<line x1="0" x2="${W}" y1="${fz}" y2="${fz}" class="fz"/>` : ''}
+      <path d="${d}" class="tl-line"/>
+      ${pts.map((p, i) => p ? `<circle cx="${p[0]}" cy="${p[1].toFixed(1)}" r="2.6" class="${tv[i] > 32 ? 'w' : 'c'}"/><text x="${p[0]}" y="${(p[1] - 7).toFixed(1)}">${Math.round(tv[i])}°</text>` : '').join('')}
+    </svg>`;
+  }
+
+  // snow: bars to the day's biggest hour (at least 0.3" tall), rain as green
+  const smax = Math.max(0.3, ...hs.map(h => h.snow || 0));
+  const snowCell = h => {
+    const v = h.snow || 0, type = precipType(h), rain = type === 'rain' && (h.water || 0) >= 0.01;
+    const lab = rain && v < 0.05 ? 'R' : v >= 0.05 ? v.toFixed(1) : '';
+    return `<span class="${lab ? '' : 'zero'}">${lab || '·'}</span><i class="t-${rain ? 'rain' : snowClass(h)}" style="height:${rain && v < 0.05 ? 12 : v >= 0.05 ? Math.max(8, 100 * v / smax) : 0}%"></i>`;
+  };
+  // wind: arrow pointing where it blows, speed, gust; a red-flag speed (avalanche.js FLAGS) lights up
+  const windCell = h => h.ws == null ? '–' : `<i style="transform:rotate(${(h.wd ?? 0) + 180}deg)"${h.wd == null ? ' hidden' : ''}>${ICON.arrow}</i><b>${Math.round(h.ws)}</b><small>${h.wg != null ? 'g' + Math.round(h.wg) : ''}</small>`;
+  const hasLvl = hs.some(h => h.snowLevel != null);
+  const lvlCell = h => { const v = hasLvl ? h.snowLevel : h.fz; return v == null ? '–' : `${(Math.round(v / 100) / 10).toFixed(1)}k`; };
+
+  $('hourly').innerHTML = top + `<div class="st-scroll hx"><div class="hx-track" style="width:${W}px">
+    <div class="hx-r hx-time">${cols((h, i) => i === 0 && h.t === b.nowKey ? '<b>Now</b>' : hourOf(h.t) === 0 && i ? `<b>${dow(dateOf(h.t))}</b>` : hourLabel(hourOf(h.t)))}</div>
+    <div class="hx-r hx-wx">${cols(h => wxIcon({ ...h, isDay: hourOf(h.t) >= 7 && hourOf(h.t) < 19 }) || '')}</div>
+    ${tempRow ? row('Temp °F', 'hx-tr', tempRow) : ''}
+    ${row('Snow in', 'hx-snow', cols(snowCell))}
+    ${row('Wind mph', 'hx-wind', hs.map(h => `<div class="hx-c${(h.ws || 0) >= FLAGS.windMph ? ' hot' : ''}">${windCell(h)}</div>`).join(''))}
+    ${row('Chance %', 'hx-pc', cols(h => h.chance == null ? '–' : `<span style="${chanceBg(h.chance)}">${Math.round(h.chance)}</span>`))}
+    ${row(hasLvl ? 'Snow level ft' : 'Freezing level ft', 'hx-lvl', cols(lvlCell))}
+  </div></div>`;
+  $('hourly').querySelector('.hx').scrollLeft = 0;
+  fitStrips();
   centreJump();
 }
 // Centre the chosen day in the picker by scrolling the picker sideways only; scrollIntoView
