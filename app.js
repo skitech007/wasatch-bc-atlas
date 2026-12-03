@@ -419,18 +419,16 @@ map.on('moveend', () => {
 function bindUI() {
   const $ = id => document.getElementById(id);
 
-  bindSheet();
-  document.querySelectorAll('.tabs [role=tab]').forEach(b => b.onclick = () => openTab(b.dataset.tab));
-  openTab(store.get('tab', 'tours'), false);
+  bindMenu();
 
-  // shading and layers: chips
+  // base map, shading and layers: the menu's option rows
   document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
   setMode(state.mode);
   document.querySelectorAll('[data-base]').forEach(b => b.onclick = () => setBasemap(b.dataset.base));
   setBasemap(basemap());
   document.querySelectorAll('[data-layer]').forEach(b => {
     b.setAttribute('aria-pressed', String(store.get('layer.' + b.dataset.layer, b.getAttribute('aria-pressed') === 'true')));
-    b.onclick = () => { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on)); store.set('layer.' + b.dataset.layer, on); applyLayerToggles(); };
+    b.onclick = () => { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on)); store.set('layer.' + b.dataset.layer, on); applyLayerToggles(); menuValues(); };
   });
   const fb = $('focus-btn');
   if (fb) fb.onclick = () => applyFocus(!state.focus);
@@ -447,72 +445,99 @@ function bindUI() {
   bindTourCard();
 }
 
-/* ---------- panel: tabs, and the bottom sheet on phones ---------- */
-function openTab(name, expand = true) {
-  if (!document.getElementById('tab-' + name)) name = 'tours';
-  document.querySelectorAll('.tabs [role=tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
-  document.querySelectorAll('.tab').forEach(t => { t.hidden = t.id !== 'tab-' + name; });
-  store.set('tab', name);
-  const sheet = document.getElementById('panel');
-  if (expand && sheet.dataset.state === 'peek') setSheet('half');
+/* ---------- the menu: closed until asked for, so the map has the whole screen ----------
+   One page at a time, each opening the next: Menu › Tours › a canyon › a tour; Base map; Shading › Rose;
+   Layers. Back steps up a page; on phones it rises from the bottom and drags down to close. */
+const PAGE_TITLE = { root: 'Menu', tours: 'Tours', plan: 'Tour', base: 'Base map', shade: 'Shading', rose: 'Avalanche rose', layers: 'Layers' };
+const MODE_NAME = { none: 'Off', slope: 'Slope', aspect: 'Aspect', match: 'Rose', safe: 'Low-angle' };
+const LAYER_NAME = { avypaths: 'Slide paths', ates: 'ATES', runout: 'Runout', zones: 'UAC zones' };
+let menuStack = ['root'];
+function showPage() {
+  const cur = menuStack.at(-1);
+  document.querySelectorAll('#panel .tab').forEach(t => { t.hidden = t.id !== 'pg-' + cur; });
+  document.getElementById('pnl-title').textContent = cur === 'area' ? AREA_NAME[state.area] || state.area || 'Tours'
+    : PAGE_TITLE[cur];
+  document.getElementById('pnl-back').hidden = menuStack.length < 2;
+  document.getElementById('pg-' + cur).scrollTop = 0;
+  if (cur === 'area') renderTours();
 }
+function openMenu(...pages) {
+  menuStack = pages.length ? pages : ['root'];
+  menuValues();
+  showPage();
+  setSheet('open');
+}
+function goPage(name) { menuStack.push(name); showPage(); }
+function goBack() { if (menuStack.length > 1) { menuStack.pop(); showPage(); } else closeMenu(); }
+function closeMenu() { setSheet('closed'); }
 function setSheet(st) {
   document.getElementById('panel').dataset.state = st;
-  store.set('sheet', st);
+  document.getElementById('menu-btn').setAttribute('aria-expanded', String(st === 'open'));
 }
-// Drag the sheet by its handle or its tab row, or by the content: pulling down when the list is at its
-// top lowers the sheet, pushing up when the sheet isn't full raises it before the list scrolls (as
-// iOS sheets do). A tap on the handle steps peek → half → full → peek.
+// what each Menu row is set to, beside it
+function menuValues() {
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  const f = state.tourId && tourById(state.tourId);
+  set('m-tours', state.tours ? String(state.tours.features.length) : '');
+  document.getElementById('m-plan-row').hidden = !f;
+  set('m-plan', f ? f.properties.name : '');
+  set('m-base', basemap() === 'topo' ? 'Topo' : 'Photo');
+  set('m-shade', MODE_NAME[state.mode] || '');
+  set('m-rose', state.mask ? `${popcount(state.mask)}/24` : '');
+  const on = [...document.querySelectorAll('[data-layer]')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => LAYER_NAME[b.dataset.layer]);
+  set('m-layers', on.length ? on.join(', ') : 'Off');
+}
+function bindMenu() {
+  const $ = id => document.getElementById(id);
+  $('menu-btn').onclick = () => $('panel').dataset.state === 'open' ? closeMenu() : openMenu();
+  $('pnl-back').onclick = goBack;
+  $('pnl-close').onclick = closeMenu;
+  document.querySelectorAll('#panel [data-go]').forEach(b => b.addEventListener('click', () => goPage(b.dataset.go)));
+  $('tm-open').onclick = () => openMenu('root', 'tours', 'area', 'plan');
+  $('tm-clear').onclick = clearTour;
+  addEventListener('keydown', e => { if (e.key === 'Escape' && $('panel').dataset.state === 'open') closeMenu(); });
+  map.on('click', () => { if (!matchMedia('(min-width: 900px)').matches) closeMenu(); });
+  bindSheet();
+  menuValues();
+}
+// Phones: drag the menu down by its handle or title row, or by its page when that's scrolled to the top
 function bindSheet() {
-  const sheet = document.getElementById('panel'), handle = document.getElementById('sheet-handle'), head = sheet.querySelector('.tabs');
-  const order = ['peek', 'half', 'full'];
-  sheet.dataset.state = store.get('sheet', 'peek');
-  let drag = null;   // { y0, t0, on: moving the sheet }
-  const offsetOf = () => new DOMMatrixReadOnly(getComputedStyle(sheet).transform).m42;
-  const start = y => { drag = { y0: y, t0: offsetOf(), on: false }; };
+  const sheet = document.getElementById('panel'), grips = [document.getElementById('sheet-handle'), sheet.querySelector('.pnl-head')];
+  const phone = () => innerWidth < 900;
+  let drag = null;   // { y0, on: moving the sheet }
   const move = y => {
     if (!drag.on) { drag.on = true; sheet.classList.add('dragging'); }
-    sheet.style.transform = `translateY(${Math.max(0, drag.t0 + y - drag.y0)}px)`;
+    sheet.style.transform = `translateY(${Math.max(0, y - drag.y0)}px)`;
   };
   const end = y => {
     const d = drag; drag = null;
     if (!d?.on) return false;
     sheet.classList.remove('dragging'); sheet.style.transform = '';
-    const dy = y - d.y0, i = order.indexOf(sheet.dataset.state);
-    // a long pull can skip a stop: past 45% of the screen goes two steps
-    const steps = Math.abs(dy) > innerHeight * 0.45 ? 2 : 1;
-    if (dy < -40) setSheet(order[Math.min(2, i + steps)]);
-    else if (dy > 40) setSheet(order[Math.max(0, i - steps)]);
+    if (y - d.y0 > 70) closeMenu();
     return true;
   };
-
-  // Handle and tab row: pointer events, followed on the window so the drag holds wherever the finger
-  // goes; a drag that ends on a tab doesn't also pick it
+  // handle and title row: pointer events, followed on the window so the drag holds wherever the finger goes
   let swallowUntil = 0;
-  for (const el of [handle, head]) {
+  for (const el of grips) {
     el.addEventListener('pointerdown', e => {
-      if (innerWidth >= 900 || e.button) return;
-      start(e.clientY);
-      const mv = ev => {
-        if (ev.pointerId !== e.pointerId || !drag || (!drag.on && Math.abs(ev.clientY - drag.y0) <= 6)) return;
-        move(ev.clientY);
-      };
+      if (!phone() || e.button) return;
+      drag = { y0: e.clientY, on: false };
+      const mv = ev => { if (ev.pointerId === e.pointerId && drag && (drag.on || ev.clientY - drag.y0 > 6)) move(ev.clientY); };
       const up = ev => {
         if (ev.pointerId !== e.pointerId) return;
         removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
-        if (!drag) return;
-        if (end(ev.clientY)) swallowUntil = performance.now() + 400;
-        else if (el === handle && ev.type === 'pointerup') { const i = order.indexOf(sheet.dataset.state); setSheet(order[(i + 1) % 3]); }
+        if (drag && end(ev.clientY)) swallowUntil = performance.now() + 400;
+        drag = null;
       };
       addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
     });
   }
-  head.addEventListener('click', e => { if (performance.now() < swallowUntil) { e.stopPropagation(); e.preventDefault(); } }, true);
-
-  // Content: touch events, so the list can still scroll natively when the sheet shouldn't move
+  // a drag that ends on Back or Close doesn't also press it
+  sheet.querySelector('.pnl-head').addEventListener('click', e => { if (performance.now() < swallowUntil) { e.stopPropagation(); e.preventDefault(); } }, true);
+  // the page: touch events, so it still scrolls natively unless it's at the top and pulled down
   let t = null;   // { y0, el, mode: null | 'sheet' | 'scroll' }
   sheet.addEventListener('touchstart', e => {
-    if (innerWidth >= 900 || e.touches.length !== 1 || !e.target.closest('.tab') || e.target.closest('#rose, input, canvas')) { t = null; return; }
+    if (!phone() || e.touches.length !== 1 || !e.target.closest('.tab') || e.target.closest('#rose, input, select, canvas')) { t = null; return; }
     t = { y0: e.touches[0].clientY, el: e.target.closest('.tab'), mode: null };
   }, { passive: true });
   sheet.addEventListener('touchmove', e => {
@@ -520,9 +545,8 @@ function bindSheet() {
     const y = e.touches[0].clientY, dy = y - t.y0;
     if (!t.mode) {
       if (Math.abs(dy) < 6) return;
-      const atTop = t.el.scrollTop <= 0;
-      t.mode = (dy > 0 && atTop) || (dy < 0 && sheet.dataset.state !== 'full') ? 'sheet' : 'scroll';
-      if (t.mode === 'sheet') start(t.y0);
+      t.mode = dy > 0 && t.el.scrollTop <= 0 ? 'sheet' : 'scroll';
+      if (t.mode === 'sheet') drag = { y0: t.y0, on: false };
     }
     if (t.mode === 'sheet') { e.preventDefault(); move(y); }
   }, { passive: false });
@@ -548,25 +572,30 @@ function refreshAnalysis() {
   renderLegend();
 }
 
+// The shading's colours, on the map under the top bar: slope and aspect as a strip, Rose and Low-angle as one swatch
 function renderLegend() {
   const el = document.getElementById('legend');
-  const sw = c => `<i style="background:rgb(${c.join(',')})"></i>`;
-  if (state.mode === 'slope') el.innerHTML = SLOPE_CLASSES.map(([, , c, l]) => sw(c) + `<span>${l}</span>`).join('');
-  else if (state.mode === 'aspect') el.innerHTML = ASPECTS.map((a, i) => sw(ASPECT_COLORS[i]) + `<span>${a}</span>`).join('');
-  else if (state.mode === 'match') el.innerHTML = sw(MATCH_COLOR) + `<span>${state.minSlope}°+ · ${popcount(state.mask)}/24 on the rose</span>`;
-  else if (state.mode === 'safe') el.innerHTML = sw(SAFE_COLOR) + `<span>Under ${SAFE_MAX_SLOPE}° · no runout above</span>`;
+  const rgb = c => `rgb(${c.join(',')})`;
+  const ramp = items => { el.className = 'key-row ramp'; el.innerHTML = items.map(([c, l]) => `<span><i style="background:${rgb(c)}"></i>${l}</span>`).join(''); };
+  el.className = 'key-row';
+  if (state.mode === 'slope') ramp(SLOPE_CLASSES.map(([lo, , c], i) => [c, i === SLOPE_CLASSES.length - 1 ? `${lo}°+` : lo]));
+  else if (state.mode === 'aspect') ramp(ASPECTS.map((a, i) => [ASPECT_COLORS[i], a]));
+  else if (state.mode === 'match') el.innerHTML = `<span><i style="background:${rgb(MATCH_COLOR)}"></i>Rose ${state.minSlope}°+ · ${popcount(state.mask)}/24</span>`;
+  else if (state.mode === 'safe') el.innerHTML = `<span><i style="background:${rgb(SAFE_COLOR)}"></i>Under ${SAFE_MAX_SLOPE}° · no runout above</span>`;
   else el.innerHTML = '';
-  el.classList.toggle('aspect', state.mode === 'aspect');
 }
 function setBasemap(name) {
   store.set('basemap', name);
   document.querySelectorAll('[data-base]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.base === name)));
   for (const [k, ids] of Object.entries(BASE_LAYERS)) ids.forEach(id => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', k === name ? 'visible' : 'none'));
+  menuValues();
 }
 function setMode(mode) {
   state.mode = mode; store.set('mode', mode);
   document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.mode === mode)));
   if (map.getSource('analysis')) refreshAnalysis();
+  else renderLegend();
+  menuValues();
 }
 const popcount = m => { let n = 0; while (m) { n += m & 1; m >>>= 1; } return n; };
 
@@ -610,6 +639,8 @@ function paintRose() {
   document.querySelectorAll('#rose path').forEach(p => p.classList.toggle('on', !!((state.mask >>> +p.dataset.bit) & 1)));
   const n = popcount(state.mask);
   document.getElementById('rose-count').textContent = n ? `${n}/24` : '';
+  menuValues();
+  renderLegend();
 }
 function roseChanged() {
   store.set('mask', state.mask);
@@ -800,13 +831,19 @@ function uacChip(p) {
   const part = p.uac_match === 'approach';
   return `<span class="uac-chip ${u.rating}${part ? ' part' : ''}" title="UAC route rating: ${esc(u.name)}${part ? ' (approach only)' : ''}">UAC</span>`;
 }
+// Tours › the canyons, each with its count › that canyon's tours
 function renderTours() {
   if (!state.tours) return;
   const pace = store.get('pace', 1000);
   const list = document.getElementById('tour-list');
   const byArea = {};
   state.tours.features.forEach(f => (byArea[f.properties.area] ||= []).push(f));
-  list.innerHTML = AREA_ORDER.filter(a => byArea[a]).map(area => `<li class="tour-group">${esc(AREA_NAME[area] || area)}</li>` + byArea[area].map(f => {
+  const areas = AREA_ORDER.filter(a => byArea[a]).concat(Object.keys(byArea).filter(a => !AREA_ORDER.includes(a)));
+  const pickedArea = tourById(state.tourId)?.properties.area;
+  document.getElementById('area-list').innerHTML = areas.map(a => `<button class="mrow" data-area="${esc(a)}"><span>${esc(AREA_NAME[a] || a)}</span>${a === pickedArea ? '<i class="dot" aria-label="Your tour"></i>' : ''}<em>${byArea[a].length}</em></button>`).join('');
+  document.querySelectorAll('#area-list [data-area]').forEach(b => b.onclick = () => { state.area = b.dataset.area; goPage('area'); });
+  if (!byArea[state.area]) state.area = pickedArea || areas[0];
+  list.innerHTML = [state.area].map(area => (byArea[area] || []).map(f => {
     const p = f.properties, a = p.approx;
     const tot = a.ates_mi.reduce((x, y) => x + y, 0) || 1;
     const bar = a.ates_mi.map((v, k) => v > 0 && ATES_COLORS[k] ? `<i style="width:${100 * v / tot}%;background:rgb(${ATES_COLORS[k].join(',')})"></i>` : '').join('');
@@ -832,16 +869,28 @@ function selectTour(id) {
   state.route = f.geometry.coordinates.map(c => [c[0], c[1]]);
   state.routeName = f.properties.name;
   state.tourId = id;
+  state.area = f.properties.area;
   markTour(id);
   updateRoute();
   shownTrip = null; baseTrack();
   pane = null;
   renderCard();
+  closeMenu();
   const b = state.route.concat((f.properties.runs || []).map(r => [r.lon, r.lat]))
     .reduce((b, c) => [Math.min(b[0], c[0]), Math.min(b[1], c[1]), Math.max(b[2], c[0]), Math.max(b[3], c[1])], [180, 90, -180, -90]);
   const wide = matchMedia('(min-width: 900px)').matches;
-  map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: wide ? { top: 80, bottom: 60, left: 420, right: 60 } : { top: 70, bottom: 260, left: 30, right: 50 }, pitch: map.getPitch(), duration: 900 });
-  openTab('plan');
+  map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: wide ? { top: 90, bottom: 110, left: 80, right: 90 } : { top: 110, bottom: 110, left: 30, right: 74 }, pitch: map.getPitch(), duration: 900 });
+}
+// The × on the picked-tour card: back to every line at full strength
+function clearTour() {
+  if (rec) return;
+  state.tourId = null; state.route = []; state.routeName = '';
+  markTour(null);
+  updateRoute();
+  shownTrip = null; baseTrack();
+  pane = null;
+  renderCard();
+  renderTours();
 }
 
 /* the selected tour's start and turn-offs, nearby landmarks, runs and avalanche-death locations, on the map
@@ -937,7 +986,9 @@ function renderCard() {
   showTourMarks(f?.properties);
   document.getElementById('tc-empty').hidden = !!f;
   document.getElementById('tc').hidden = !f;
-  if (!f) return;
+  renderMini(f);
+  menuValues();
+  if (!f) { if (menuStack.at(-1) === 'plan') goBack(); return; }
   const p = f.properties, a = p.approx, pace = store.get('pace', 1000);
   document.getElementById('tc-name').textContent = p.name;
   document.getElementById('tc-chip').innerHTML = uacChip(p);
@@ -968,6 +1019,17 @@ function renderCard() {
   if (!btn.disabled) btn.querySelector('span').textContent = o ? `Map saved ${new Date(o.at).toLocaleDateString([], { month: 'short', day: 'numeric' })}` : "Save this tour's map";
   btn.classList.toggle('saved', !!o);
   renderStatus(p);
+}
+
+// The picked tour on the map's bottom edge: name, distance, gain, time; tap for the whole tour card
+function renderMini(f) {
+  const box = document.getElementById('tour-mini');
+  box.hidden = !f;
+  if (!f) return;
+  const p = f.properties, a = p.approx, pace = store.get('pace', 1000), mine = rec && rec.tourId === p.id;
+  document.getElementById('tm-open').innerHTML = `<b>${mine ? '<i class="rec-dot" aria-label="Recording"></i>' : ''}<span>${esc(p.name)}</span>${uacChip(p)}</b>`
+    + `<small><strong>${fmt(a.distance_mi, 1)}</strong> mi · <strong>${fmt(a.gain_ft)}</strong> ft · <strong>${hm(a.gain_ft / pace)}</strong></small>`;
+  document.getElementById('tm-clear').hidden = !!rec;
 }
 
 // Access status for tours that need it, as one short line

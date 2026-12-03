@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="backcountry.css">
 </head>
-<body class="bc" data-sec="backcountry">
+<body class="bc full" data-sec="backcountry">
   <div id="map"></div>
   <div id="map-error" class="map-error" role="alert" hidden></div>
 
@@ -28,21 +28,51 @@
     <button id="focus-btn" class="map-btn focus-btn" aria-pressed="false" title="Focus tours: fade shading so the lines stand out"><i data-icon="focus"></i><span>Focus</span></button>
   </header>
 
-  <aside id="panel" class="sheet" data-state="peek" aria-label="Backcountry tools">
-    <button class="sheet-handle" id="sheet-handle" aria-label="Expand or collapse the panel"><span></span></button>
-    <nav class="tabs" role="tablist" aria-label="Panels">
-      <button role="tab" id="t-tours" data-tab="tours" aria-selected="true" aria-controls="tab-tours">Tours</button>
-      <button role="tab" id="t-plan" data-tab="plan" aria-selected="false" aria-controls="tab-plan">Tour</button>
-      <button role="tab" id="t-map" data-tab="map" aria-selected="false" aria-controls="tab-map">Map</button>
-    </nav>
+  <!-- the map's colour keys, on the map itself -->
+  <div id="map-key" class="map-key" aria-label="Map key">
+    <div id="legend" class="key-row"></div>
+    <div id="ates-key" class="key-row" hidden><span><i style="background:#3fa34d"></i>Simple</span><span><i style="background:#2f6fdb"></i>Challenging</span><span><i style="background:#19191c;outline:1px solid #666"></i>Complex</span><span><i style="background:#d0021b"></i>Extreme</span></div>
+    <div id="runout-key" class="key-row" hidden><span><i style="background:#c43250"></i>Start zone</span><span><i style="background:#f08a24"></i>Typical reach</span><span><i style="background:#ffd682"></i>Big-event reach</span></div>
+  </div>
 
-    <!-- ================= Tours ================= -->
-    <section id="tab-tours" class="tab" role="tabpanel" aria-labelledby="t-tours">
-      <ul id="tour-list" class="tour-list"><li class="muted">Loading tours…</li></ul>
+  <!-- bottom of the map: the menu button, and the picked tour -->
+  <div class="bc-bottom">
+    <button id="menu-btn" class="map-btn menu-btn" aria-controls="panel" aria-expanded="false"><i data-icon="menu"></i><span>Menu</span></button>
+    <div id="tour-mini" class="tour-mini" hidden>
+      <button id="tm-open" class="tm-open" aria-label="Open the tour"></button>
+      <button id="tm-clear" class="tm-clear" aria-label="Clear the tour"><i data-icon="close"></i></button>
+    </div>
+  </div>
+
+  <!-- the menu: closed until asked for, one page at a time (Menu › Tours › canyon › tour, Base map, Shading › Rose, Layers) -->
+  <aside id="panel" class="sheet" data-state="closed" aria-label="Menu">
+    <div class="sheet-handle" id="sheet-handle" aria-hidden="true"><span></span></div>
+    <header class="pnl-head">
+      <button id="pnl-back" class="icon-btn" aria-label="Back"><i data-icon="back"></i></button>
+      <h2 id="pnl-title">Menu</h2>
+      <button id="pnl-close" class="icon-btn" aria-label="Close"><i data-icon="close"></i></button>
+    </header>
+
+    <section id="pg-root" class="tab">
+      <nav class="mlist" aria-label="Menu">
+        <button class="mrow" data-go="tours"><i data-icon="mountain"></i><span>Tours</span><em id="m-tours"></em></button>
+        <button class="mrow" data-go="plan" id="m-plan-row" hidden><i data-icon="route"></i><span>Tour</span><em id="m-plan"></em></button>
+        <button class="mrow" data-go="base"><i data-icon="map"></i><span>Base map</span><em id="m-base"></em></button>
+        <button class="mrow" data-go="shade"><i data-icon="slope"></i><span>Shading</span><em id="m-shade"></em></button>
+        <button class="mrow" data-go="layers"><i data-icon="layers"></i><span>Layers</span><em id="m-layers"></em></button>
+      </nav>
+      <nav class="mlinks" aria-label="Sections">
+        <a href="./" data-up><i data-icon="home"></i><span>Home</span></a>
+        <a href="resorts.html" data-up><i data-icon="lift"></i><span>Resorts</span></a>
+        <a href="scorecard.html" data-up><i data-icon="target"></i><span>Accuracy</span></a>
+      </nav>
     </section>
 
-    <!-- ================= Plan ================= -->
-    <section id="tab-plan" class="tab" role="tabpanel" aria-labelledby="t-plan" hidden>
+    <section id="pg-tours" class="tab" hidden><nav id="area-list" class="mlist" aria-label="Canyons"></nav></section>
+
+    <section id="pg-area" class="tab" hidden><ul id="tour-list" class="tour-list"><li class="muted">Loading tours…</li></ul></section>
+
+    <section id="pg-plan" class="tab" hidden>
       <div id="tc-empty" class="tc-empty"><i data-icon="mountain"></i><span>Tap a tour line</span></div>
       <div id="tc" hidden>
         <div class="tc-head"><h3 id="tc-name"></h3><span id="tc-chip"></span></div>
@@ -64,31 +94,38 @@
       </div>
     </section>
 
-    <!-- ================= Map ================= -->
-    <section id="tab-map" class="tab" role="tabpanel" aria-labelledby="t-map" hidden>
-      <h3>Base map</h3>
-      <div class="chips" role="radiogroup" aria-label="Base map">
-        <button role="radio" data-base="photo">Photo</button><button role="radio" data-base="topo">Topo</button>
+    <section id="pg-base" class="tab" hidden>
+      <div class="mlist" role="radiogroup" aria-label="Base map">
+        <button class="mrow opt" role="radio" data-base="photo"><span>Photo</span><b class="chk"></b></button>
+        <button class="mrow opt" role="radio" data-base="topo"><span>Topo</span><b class="chk"></b></button>
       </div>
+    </section>
 
-      <h3>Shading</h3>
-      <div class="chips" role="radiogroup" aria-label="Terrain shading">
-        <button role="radio" data-mode="none">Off</button><button role="radio" data-mode="slope">Slope</button><button role="radio" data-mode="aspect">Aspect</button><button role="radio" data-mode="match">Rose</button><button role="radio" data-mode="safe">Low-angle</button>
+    <section id="pg-shade" class="tab" hidden>
+      <div class="mlist" role="radiogroup" aria-label="Terrain shading">
+        <button class="mrow opt" role="radio" data-mode="none"><span>Off</span><b class="chk"></b></button>
+        <button class="mrow opt" role="radio" data-mode="slope"><span>Slope</span><b class="chk"></b></button>
+        <button class="mrow opt" role="radio" data-mode="aspect"><span>Aspect</span><b class="chk"></b></button>
+        <button class="mrow opt" role="radio" data-mode="match" data-go="rose"><span>Rose</span><em id="m-rose"></em><b class="chk"></b></button>
+        <button class="mrow opt" role="radio" data-mode="safe"><span>Low-angle</span><b class="chk"></b></button>
       </div>
-      <div id="legend" class="legend"></div>
+    </section>
 
-      <h3>Layers</h3>
-      <div class="chips" aria-label="Layers">
-        <button data-layer="avypaths" aria-pressed="true">Slide paths</button><button data-layer="ates" aria-pressed="false">ATES</button><button data-layer="runout" aria-pressed="false">Runout</button><button data-layer="zones" aria-pressed="true">UAC zones</button>
-      </div>
-      <div class="ates-key" id="ates-key" hidden><span><i style="background:#3fa34d"></i>Simple</span><span><i style="background:#2f6fdb"></i>Challenging</span><span><i style="background:#19191c;border:1px solid #666"></i>Complex</span><span><i style="background:#d0021b"></i>Extreme</span></div>
-      <div class="ates-key" id="runout-key" hidden><span><i style="background:#c43250"></i>Start zone</span><span><i style="background:#f08a24"></i>Typical reach</span><span><i style="background:#ffd682"></i>Big-event reach</span></div>
-
-      <h3>Avalanche rose <span class="muted" id="rose-count"></span></h3>
+    <section id="pg-rose" class="tab" hidden>
       <svg id="rose" class="rose" viewBox="-124 -124 248 248" role="group" aria-label="Avalanche rose"></svg>
       <div class="rose-bar">
         <div class="stepper" aria-label="Min slope"><button id="ms-down" aria-label="Lower min slope">−</button><output id="minslope">30°</output><button id="ms-up" aria-label="Raise min slope">+</button></div>
         <button data-rose="all">All</button><button data-rose="none">Clear</button>
+      </div>
+      <p class="rose-count muted" id="rose-count"></p>
+    </section>
+
+    <section id="pg-layers" class="tab" hidden>
+      <div class="mlist" aria-label="Layers">
+        <button class="mrow opt" data-layer="avypaths" aria-pressed="true"><span>Slide paths</span><b class="sw"></b></button>
+        <button class="mrow opt" data-layer="ates" aria-pressed="false"><span>ATES</span><b class="sw"></b></button>
+        <button class="mrow opt" data-layer="runout" aria-pressed="false"><span>Runout</span><b class="sw"></b></button>
+        <button class="mrow opt" data-layer="zones" aria-pressed="true"><span>UAC zones</span><b class="sw"></b></button>
       </div>
     </section>
   </aside>
