@@ -36,6 +36,8 @@ export default {
     if (url.pathname === '/api/avalanche') return avalancheCached(request, env, url.searchParams.get('asOf'));
     if (url.pathname === '/api/uphill') return uphillCached(request);
     if (url.pathname === '/api/corrections') return json((await env.SCORE.get('corrections', 'json')) || {}, 1800);
+    const om = url.pathname.match(/^\/api\/om\/(forecast|ensemble|previous)$/);
+    if (om) return openMeteo(request, url, om[1]);
     const ph = url.pathname.match(/^\/photo\/(\d+)\/(\d+)\/(\d+)\.jpg$/);
     if (ph) return photoTile(request, +ph[1], +ph[2], +ph[3]);
     const resort = RESORTS[url.searchParams.get('r') || 'alta'];
@@ -338,6 +340,31 @@ async function photoTile(request, z, x, y) {
   const r = await fetch(`${PHOTO}?bbox=${bbox}&bboxSR=3857&imageSR=3857&size=${PHOTO_PX},${PHOTO_PX}&format=jpg&compressionQuality=80&f=image`, { headers: UA });
   if (!r.ok || !(r.headers.get('content-type') || '').startsWith('image/')) return new Response('Photo unavailable', { status: 502, headers: { 'cache-control': 'no-store' } });
   const res = new Response(r.body, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=2592000, immutable' } });
+  await cache.put(key, res.clone());
+  return res;
+}
+
+// Open-Meteo for the forecast pages, when it doesn't answer a phone directly (forecast-data.js tries it
+// first): Open-Meteo's free service limits each internet address, and a phone network or a busy home
+// connection shares one address among many people. Each answer is kept 15 minutes in Cloudflare's
+// cache, so everyone looking at the same resort shares one request. Only the resorts' own points.
+const OM_UP = {
+  forecast: 'https://api.open-meteo.com/v1/forecast',
+  ensemble: 'https://ensemble-api.open-meteo.com/v1/ensemble',
+  previous: 'https://previous-runs-api.open-meteo.com/v1/forecast',
+};
+const OM_MAX_AGE = 900;
+async function openMeteo(request, url, kind) {
+  const lat = +url.searchParams.get('latitude'), lon = +url.searchParams.get('longitude');
+  if (!resortsCfg.resorts.some(r => Math.abs(r.point.lat - lat) < 0.001 && Math.abs(r.point.lon - lon) < 0.001)) return new Response('Not found', { status: 404 });
+  const cache = caches.default, key = new Request(url.toString());
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  let r;
+  try { r = await fetch(`${OM_UP[kind]}?${url.searchParams}`, { headers: UA, signal: AbortSignal.timeout(20000) }); }
+  catch (e) { return new Response(`Open-Meteo didn't answer: ${e.message || e}`, { status: 504, headers: { 'cache-control': 'no-store' } }); }
+  if (!r.ok) return new Response(`${r.status} from Open-Meteo`, { status: 502, headers: { 'cache-control': 'no-store' } });
+  const res = new Response(r.body, { headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${OM_MAX_AGE}` } });
   await cache.put(key, res.clone());
   return res;
 }

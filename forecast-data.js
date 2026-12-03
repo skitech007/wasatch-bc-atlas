@@ -168,12 +168,27 @@ function omQuery(extra, point = POINT) {
   return q.toString();
 }
 
+// Open-Meteo through this site's worker (worker/index.js /api/om/, kept 15 min in Cloudflare's cache),
+// for when Open-Meteo doesn't answer the phone itself: its free service limits each internet address,
+// and a phone network or a busy home connection shares one address among many people. Pages only;
+// the worker's own nightly run asks Open-Meteo directly.
+const OM_PROXY = typeof document !== 'undefined' && /^https?:$/.test(location.protocol) ? 'api/om/' : null;
+const viaSite = (kind, query) => OM_PROXY ? getJSON(`${OM_PROXY}${kind}?${query}`, 20000) : Promise.reject(new Error('no site copy'));
+
 // Model forecasts from Open-Meteo. When its forecast server doesn't answer (it hung for hours on
-// 2026-11-13), ask its Previous Runs server, whose plain variables are the same latest run; it
-// lacks only some models' freezing level, which the blend then takes from the models that have it.
+// 2026-11-13, and it turns away an address that's used up its share), ask this site's copy and its
+// Previous Runs server at once and take the first answer; Previous Runs' plain variables are the same
+// latest run, lacking only some models' freezing level, which the blend then takes from the models
+// that have it. If all fail, the first reason is the one reported.
 async function getForecast(query) {
   try { return await getJSON('https://api.open-meteo.com/v1/forecast?' + query, 6000); }
-  catch { return getJSON('https://previous-runs-api.open-meteo.com/v1/forecast?' + query); }
+  catch (e) {
+    return Promise.any([viaSite('forecast', query), getJSON('https://previous-runs-api.open-meteo.com/v1/forecast?' + query)]).catch(() => { throw e; });
+  }
+}
+async function getEnsemble(query) {
+  try { return await getJSON('https://ensemble-api.open-meteo.com/v1/ensemble?' + query); }
+  catch (e) { return viaSite('ensemble', query).catch(() => { throw e; }); }
 }
 
 // onSaved(forecast): called first with the last saved forecast when it's too old to use as is but
@@ -197,7 +212,7 @@ async function fetchAll(force, resortId = 'alta', onSaved) {
     // (absent when running locally)
     ...(r.id === 'alta' ? { corrections: getJSON('api/corrections') } : {}),
     det: getForecast(omQuery({ hourly: HOURLY_VARS.join(','), models: MODELS.map(m => m.id).join(',') }, pt)),
-    ens: getJSON('https://ensemble-api.open-meteo.com/v1/ensemble?' + omQuery({ hourly: 'precipitation,temperature_2m', models: ENSEMBLES.map(e => e.id).join(',') }, pt)),
+    ens: getEnsemble(omQuery({ hourly: 'precipitation,temperature_2m', models: ENSEMBLES.map(e => e.id).join(',') }, pt)),
     nws: getJSON(`https://api.weather.gov/gridpoints/${r.nws}`),
     alerts: getJSON(`https://api.weather.gov/alerts/active?point=${pt.lat},${pt.lon}`),
     // Forecast discussion from the resort's NWS office (SLC, or REV for Palisades Tahoe)
@@ -223,10 +238,10 @@ async function fetchAll(force, resortId = 'alta', onSaved) {
 }
 
 // ---------- model maths ----------
-function build({ data }) {
+function build({ data, errors }) {
   const calib = data.calib;
   const det = data.det?.hourly;
-  if (!det) throw new Error('Model forecast unavailable');
+  if (!det) throw new Error(`Model forecast unavailable${errors?.det ? ` (${errors.det})` : ''}`);
   const M2FT = data.det.hourly_units?.freezing_level_height === 'm' ? 3.28084 : 1;
 
   // Open-Meteo answers in the time zone it was asked for, which is the resort's
