@@ -34,18 +34,12 @@
 
   <main class="page-main">
     <div class="tab-panel" id="t-snow" role="tabpanel">
-      <div id="storm" hidden></div>
-
-      <section class="card now-card" id="s-now" hidden>
-        <div class="card-head"><h2>Now</h2><span class="muted" id="now-when"></span></div>
-        <div id="now"></div>
-      </section>
-
       <section class="card" id="s-summary">
         <div class="card-head"><h2>Next 15 days</h2><span id="opening"></span></div>
-        <div id="summary" class="summary"><div class="skeleton sk-block"></div></div>
+        <div id="summary"><div class="skeleton sk-block"></div></div>
         <p class="day-detail" id="day-detail" aria-live="polite"></p>
         <div id="legend"></div>
+        <div id="nx-full"></div>
       </section>
 
       <section class="card" id="s-periods">
@@ -56,16 +50,6 @@
       <section class="card" id="s-video" hidden>
         <div class="card-head"><h2>Weather video</h2><a class="muted vid-src" id="video-src" target="_blank" rel="noopener"></a></div>
         <div id="video"></div>
-      </section>
-
-      <section class="card" id="s-obs" hidden>
-        <div class="card-head"><h2>Mountain obs</h2><span class="muted" id="obs-when"></span></div>
-        <div id="obs" class="obs-list"></div>
-      </section>
-
-      <section class="card" id="s-outlook" hidden>
-        <div class="card-head"><h2>Beyond 7 days</h2><span class="muted">NOAA</span></div>
-        <div id="outlook"></div>
       </section>
     </div>
 

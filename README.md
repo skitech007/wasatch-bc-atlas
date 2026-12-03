@@ -24,13 +24,13 @@ Then open http://localhost:8080.
 - `dem.js`: terrain maths shared by the page and workers (Terrarium decode, Horn slope/aspect)
 - `tile-worker.js`: renders slope / aspect / rose-match tiles off the main thread
 - `lib/`: MapLibre GL JS 5.24.0, unchanged from the npm package (BSD-3 licence alongside), served with the app so the map doesn't depend on a CDN
-- `forecast.html`, `forecast.css`, `forecast.js`: one resort's snow forecast, `forecast.html?r=alta|snowbird|brighton|solitude|palisades` (storm alert NWS vs Atlas with a night/day timeline, now, summary, day/night, weather video, mountain obs, beyond 7 days, hourly, live cams with picture age, trail map, observed, NWS discussion, models)
+- `forecast.html`, `forecast.css`, `forecast.js`: one resort's snow forecast, `forecast.html?r=alta|snowbird|brighton|solitude|palisades` (next 15 days with any winter storm alert, NWS vs Atlas, and a night/day bar per ski day; day/night, weather video, hourly, live cams with picture age, trail map, observed, NWS discussion, models)
 - `forecast-data.js`: fetches and blends the forecast data for a resort; shared by the forecast, resorts and home pages and the map panel
 - `data/resorts.json`: each resort's forecast point, SNOTEL, NWS grid, base/peak, opening day and cams, with sources
 - `snow.js`: snow maths (Alta's measured snow-to-water ratio, rain/snow split, Kuchera for Palisades Tahoe, weighted blends)
 - `tools/calibrate.py <resort>`: measures each model's corrections at that resort's SNOTEL (water by lead day, storm direction, temperature by month and in storm hours); writes `data/<resort>_calibration.json`
 - `scorecard.html`, `scorecard.js`: Forecast Accuracy, how the Alta forecast has done against Atwater
-- `worker/index.js`, `wrangler.jsonc`: Cloudflare Worker that serves the site and, each morning, saves the forecast, Atwater readings and Hidden Peak wind (KV), learns the wind correction, and serves `/api/scorecard`, `/api/corrections`, `/api/avalanche` (UAC Salt Lake danger and history from avalanche.org, plus saved Hidden Peak wind) `/api/uphill` (Alta's uphill-travel status, read off alta.com/uphill-travel), `/api/report` (Alta's snow report), `/api/outlook?r=` (NOAA 6–10 and 8–14 day odds), `/api/obs?r=[&s=]` (live mountain stations, one station's 72 hours), `/api/video?r=` (newest weather videos) and `/api/camtimes?r=` (when each cam picture was taken)
+- `worker/index.js`, `wrangler.jsonc`: Cloudflare Worker that serves the site and, each morning, saves the forecast, Atwater readings and Hidden Peak wind (KV), learns the wind correction, and serves `/api/scorecard`, `/api/corrections`, `/api/avalanche` (UAC Salt Lake danger and history from avalanche.org, plus saved Hidden Peak wind) `/api/uphill` (Alta's uphill-travel status, read off alta.com/uphill-travel), `/api/report` (Alta's snow report), `/api/video?r=` (newest weather videos) and `/api/camtimes?r=` (when each cam picture was taken)
 - `data/`: data snapshots, each with its source recorded inside the file
 
 ## Deploy
@@ -67,8 +67,6 @@ No invented data. Every number comes from one of these sources:
 | Storm alert amounts | The NWS alert's own text: its "X to Y inches" for snow, or the amount it gives the Upper Cottonwoods when it names them (`nwsArea` in `data/resorts.json`). Atlas's number is its hourly snow summed over the alert's hours; the timeline under it is Atlas's own night and day snow for each ski day around the alert. Also shown on the Resorts cards |
 | Trail map (Alta) | Alta's 2026–27 trail map as published on alta.com/plan-your-trip (the image shown there, and the PDF it links to), loaded from Alta's own image host |
 | Weather video (Alta) | Meteorologist Chris Tomer's daily Mountain Weather Update (YouTube @TheChristomer): newest uploads from the channel's public YouTube feed via the worker (`/api/video`, cached 30 min), played in YouTube's player |
-| Mountain obs | NWS observations (api.weather.gov) at the stations listed in `data/resorts.json` (`obs`): newest reading of each value within 3 hours, and, for a tapped station, its last 72 hours by hour; via the worker (`/api/obs`), cached 10–15 min |
-| Beyond 7 days | NOAA Climate Prediction Center 6–10 and 8–14 day temperature and precipitation outlooks, and CPC hazards, at each resort's point (mapservices.weather.noaa.gov), via the worker (`/api/outlook`), cached 3 h. No outlook area over the point is CPC's "equal chances" |
 | Cam picture age | Each cam picture's Last-Modified header, read by the worker (`/api/camtimes`); PrismCam's clock runs ahead, so Alta's Mount Baldy and Albion Basin show none |
 | Temperature and storm-direction corrections | Open-Meteo Previous Runs (temperature, and precipitation to find storm hours) and archived GFS 700 mb wind vs each resort's SNOTEL, winters 2024–25 and 2025–26 |
 | Wind correction (Alta only) | Learned nightly from NWS station HDP (Hidden Peak) vs saved Alta forecasts |

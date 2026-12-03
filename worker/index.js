@@ -38,14 +38,8 @@ export default {
     if (url.pathname === '/api/corrections') return json((await env.SCORE.get('corrections', 'json')) || {}, 1800);
     const resort = RESORTS[url.searchParams.get('r') || 'alta'];
     if (url.pathname === '/api/report') return edgeCached(request, '/api/report', 900, altaReport);
-    if (url.pathname === '/api/outlook' && resort) return edgeCached(request, `/api/outlook?r=${resort.id}`, 3 * 3600, () => outlook(resort));
     if (url.pathname === '/api/camtimes' && resort) return edgeCached(request, `/api/camtimes?r=${resort.id}`, 60, () => camTimes(resort));
     if (url.pathname === '/api/video' && resort?.video) return edgeCached(request, `/api/video?r=${resort.id}`, 1800, () => latestVideos(resort.video));
-    if (url.pathname === '/api/obs' && resort) {
-      const st = (resort.obs || []).find(o => o[0] === url.searchParams.get('s'));
-      return st ? edgeCached(request, `/api/obs?r=${resort.id}&s=${st[0]}`, 900, () => stationHistory(st))
-        : edgeCached(request, `/api/obs?r=${resort.id}`, 600, () => mountainObs(resort));
-    }
     if (url.pathname === '/api/run' && request.method === 'POST') {
       if (!env.RUN_KEY || request.headers.get('x-run-key') !== env.RUN_KEY) return new Response('Forbidden', { status: 403 });
       return json(await nightly(env));
@@ -319,7 +313,7 @@ async function scorecard(env) {
 }
 const pick = d => d ? { water: d.water, snow: d.snow, hi: d.hi, lo: d.lo, reconstructed: d.reconstructed } : null;
 
-// ---------- resort extras: Alta's own report, NOAA's week-2 outlook, cam picture times ----------
+// ---------- resort extras: Alta's own report, cam picture times, weather video ----------
 const RESORTS = Object.fromEntries(resortsCfg.resorts.map(r => [r.id, r]));
 const UA = { 'User-Agent': 'wasatch-bc-atlas (https://wasatch-bc-atlas.mattsanford.workers.dev)' };
 
@@ -365,46 +359,6 @@ async function altaReport() {
   };
 }
 
-// NOAA Climate Prediction Center 6-10 and 8-14 day outlooks at the resort: the favoured category
-// (Above, Below or Normal) and its probability, for temperature and precipitation, plus any CPC
-// hazard (heavy snow, heavy precipitation, cold) covering the point. Read from NOAA's map services.
-const CPC = 'https://mapservices.weather.noaa.gov/vector/rest/services';
-async function outlook(r) {
-  const at = layer => `${CPC}/${layer}/query?geometry=${r.point.lon},${r.point.lat}&geometryType=esriGeometryPoint&inSR=4326`
-    + '&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false&f=json';
-  const q = async layer => {
-    const res = await fetch(at(layer), { headers: UA });
-    if (!res.ok) throw new Error(`${res.status} from NOAA CPC`);
-    const d = await res.json();
-    if (d.error) throw new Error(`NOAA CPC: ${d.error.message}`);
-    return (d.features || []).map(f => f.attributes);
-  };
-  const day = ms => ms == null ? null : new Date(ms).toISOString().slice(0, 10);
-  // No polygon over the point means CPC calls it equal chances (EC); the dates then come from the other variable
-  const one = feats => {
-    const a = feats.sort((x, y) => (y.prob || 0) - (x.prob || 0))[0];
-    return a ? { cat: a.cat, prob: a.prob, start: day(a.start_date), end: day(a.end_date), issued: day(a.fcst_date) } : { cat: 'EC', prob: null };
-  };
-  const pair = (t, p) => {
-    const temp = one(t), precip = one(p), dates = temp.start ? temp : precip;
-    for (const x of [temp, precip]) if (!x.start) Object.assign(x, { start: dates.start || null, end: dates.end || null, issued: dates.issued || null });
-    return { temp, precip };
-  };
-  const [t610, p610, t814, p814, hz37t, hz37p, hz814t, hz814p] = await Promise.all([
-    q('outlooks/cpc_6_10_day_outlk/MapServer/0'), q('outlooks/cpc_6_10_day_outlk/MapServer/1'),
-    q('outlooks/cpc_8_14_day_outlk/MapServer/0'), q('outlooks/cpc_8_14_day_outlk/MapServer/1'),
-    ...[1, 4, 3, 6].map(l => q(`hazards/cpc_weather_hazards/MapServer/${l}`).catch(() => [])),
-  ]);
-  const hazards = [...hz37t, ...hz37p, ...hz814t, ...hz814p]
-    .map(h => ({ label: h.label, start: day(h.start_date), end: day(h.end_date) })).filter(h => h.label)
-    .sort((a, b) => (a.start || '').localeCompare(b.start || ''));
-  return {
-    d610: pair(t610, p610),
-    d814: pair(t814, p814),
-    hazards,
-  };
-}
-
 // When each cam picture was taken, from its Last-Modified header (the pictures themselves come
 // straight from the cam hosts). A time ahead of the clock is a host with a wrong clock: dropped.
 async function camTimes(r) {
@@ -420,48 +374,6 @@ async function camTimes(r) {
     } catch { return null; }
   }));
   return { times, checked: new Date(now).toISOString() };
-}
-
-// Live mountain stations near the resort (resorts.json obs), from the NWS observations feed. Each
-// value is the newest reading that has it, within 3 hours (some stations send the gust and the
-// temperature in separate reports). °C → °F, km/h → mph.
-const cToF = c => c == null ? null : round(c * 9 / 5 + 32, 1);
-const kmhToMph = v => v == null ? null : round(v * KMH_TO_MPH, 1);
-async function nwsObs(id, query) {
-  const r = await fetch(`https://api.weather.gov/stations/${id}/observations?${query}`, { headers: { ...UA, Accept: 'application/geo+json' } });
-  if (!r.ok) throw new Error(`${r.status} from api.weather.gov`);
-  return ((await r.json()).features || []).map(f => f.properties);
-}
-async function mountainObs(r) {
-  const stations = await Promise.all((r.obs || []).map(async ([id, name, ft]) => {
-    try {
-      const obs = await nwsObs(id, 'limit=12');
-      const t0 = obs[0] ? Date.parse(obs[0].timestamp) : null;
-      const pick = k => { const o = obs.find(x => x[k]?.value != null && t0 - Date.parse(x.timestamp) <= 3 * 3600e3); return o ? o[k].value : null; };
-      return { id, name, ft, at: obs[0]?.timestamp || null, temp: cToF(pick('temperature')), wd: pick('windDirection'),
-        ws: kmhToMph(pick('windSpeed')), wg: kmhToMph(pick('windGust')) };
-    } catch { return { id, name, ft, at: null }; }
-  }));
-  return { stations };
-}
-// One station's last 72 hours, an entry per hour: mean temperature and wind, highest gust
-async function stationHistory([id, name, ft]) {
-  const obs = await nwsObs(id, `start=${new Date(Date.now() - 72 * 3600e3).toISOString()}&limit=500`);
-  const hours = {};
-  for (const o of obs) {
-    const k = new Date(Math.floor(Date.parse(o.timestamp) / 3600e3) * 3600e3).toISOString().slice(0, 13);
-    const h = (hours[k] ||= { t: [], ws: [], wg: [] });
-    if (o.temperature?.value != null) h.t.push(o.temperature.value);
-    if (o.windSpeed?.value != null) h.ws.push(o.windSpeed.value);
-    if (o.windGust?.value != null) h.wg.push(o.windGust.value);
-  }
-  return {
-    id, name, ft,
-    hours: Object.keys(hours).sort().map(k => {
-      const h = hours[k];
-      return { t: k + ':00Z', temp: cToF(mean(h.t)), ws: kmhToMph(mean(h.ws)), wg: h.wg.length ? kmhToMph(Math.max(...h.wg)) : null };
-    }),
-  };
 }
 
 // Newest uploads of the resort's weather-video channel (resorts.json video), from YouTube's public feed
