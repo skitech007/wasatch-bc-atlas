@@ -291,11 +291,11 @@ html.lb-open, html.lb-open body { overflow: hidden; }
 .vid-src:hover { color: var(--text); }
 #video .cam-frame { border-radius: var(--r-lg); }
 
-/* trail map: fills the panel's height, swipe to pan, zoom button bottom right */
+/* trail map: pinch, drag, double tap; zoom buttons bottom right */
 .tmap { position: relative; }
-.tm-scroll { height: calc(100dvh - var(--topbar-h, calc(env(safe-area-inset-top) + 61px)) - 47px - var(--nav-space) - 28px); min-height: 320px; overflow: auto; overscroll-behavior: contain; border-radius: var(--r-lg); border: 1px solid var(--line); background: #cfe0f2; touch-action: pan-x pan-y; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-.tm-scroll::-webkit-scrollbar { display: none; }
-.tm-scroll img { display: block; height: 100%; width: auto; max-width: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.tm-scroll { position: relative; height: calc(100dvh - var(--topbar-h, calc(env(safe-area-inset-top) + 61px)) - 47px - var(--nav-space) - 28px); min-height: 320px; overflow: hidden; border-radius: var(--r-lg); border: 1px solid var(--line); background: #0e1724; touch-action: none; overscroll-behavior: contain; cursor: grab; }
+.tm-scroll:active { cursor: grabbing; }
+.tm-scroll img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; will-change: transform; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; pointer-events: none; }
 .tm-bar { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 8px; }
 .tm-bar .icon-btn { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(5, 8, 13, 0.72); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
 .tm-bar .icon-btn svg { width: 20px; height: 20px; }

@@ -339,42 +339,82 @@ function renderVideo(v) {
     <div class="vid-meta"><b>${esc(x.title.replace(name, ''))}</b></div>`;
 }
 
-// Trail map (Alta): fits the panel's height and swipes sideways; the button or a double tap zooms
-const MAP_ZOOMS = [1, 1.8, 2.8];
-let mapZoom = 0;
+// Trail map (Alta): pinch or wheel to zoom, drag to pan, double tap to zoom in. Opens zoomed out
+// (most of the map's height on screen, centred); it never zooms out past the whole map.
+const tm = { s: 0, x: 0, y: 0, min: 0, max: 0, ready: false };
 function openMap() {
   const img = $('tm-img');
-  if (!img.src) { img.src = R.trailMap.img; img.onload = () => { setMapZoom(0); }; }
-  else setMapZoom(mapZoom);
+  if (!img.src) { img.src = R.trailMap.img; img.onload = () => { tm.ready = true; mapFit(true); }; }
+  else if (tm.ready) mapFit(false);
 }
-function setMapZoom(z, at) {
-  const box = $('tm-scroll'), img = $('tm-img');
-  if (!box.clientHeight) return;
-  const r = box.getBoundingClientRect();
-  const fx = at ? (at.x - r.left + box.scrollLeft) / Math.max(1, img.offsetWidth) : (box.scrollLeft + box.clientWidth / 2) / Math.max(1, img.offsetWidth);
-  const fy = at ? (at.y - r.top + box.scrollTop) / Math.max(1, img.offsetHeight) : (box.scrollTop + box.clientHeight / 2) / Math.max(1, img.offsetHeight);
-  const first = !img.style.height;
-  mapZoom = z;
-  img.style.height = `${Math.round(box.clientHeight * MAP_ZOOMS[z])}px`;
-  const w = img.offsetWidth, hgt = img.offsetHeight;
-  box.scrollLeft = (first ? 0.5 : fx) * w - (at ? at.x - r.left : box.clientWidth / 2);
-  box.scrollTop = (first ? 0.5 : fy) * hgt - (at ? at.y - r.top : box.clientHeight / 2);
-  const last = z === MAP_ZOOMS.length - 1;
-  $('tm-zoom').innerHTML = last ? ICON.zoomOut : ICON.zoomIn;
-  $('tm-zoom').setAttribute('aria-label', last ? 'Zoom out' : 'Zoom in');
+// Fit limits to the panel; first time (or reset) centre the map at the starting zoom
+function mapFit(reset) {
+  const box = $('tm-scroll'), W = box.clientWidth, H = box.clientHeight, { w, h } = R.trailMap;
+  if (!W || !H) return;
+  tm.min = Math.min(W / w, H / h);           // whole map visible
+  tm.max = Math.max(1.6, tm.min * 6);
+  if (reset || !tm.s) { tm.s = Math.max(tm.min, (H / h) * 0.7); tm.x = (W - w * tm.s) / 2; tm.y = (H - h * tm.s) / 2; }
+  mapApply();
 }
-$('tm-zoom').addEventListener('click', () => setMapZoom((mapZoom + 1) % MAP_ZOOMS.length));
+// Keep the map on screen: centred along a side that fits, edges clamped along one that doesn't
+function mapApply() {
+  const box = $('tm-scroll'), W = box.clientWidth, H = box.clientHeight, { w, h } = R.trailMap;
+  tm.s = Math.min(tm.max, Math.max(tm.min, tm.s));
+  const sw = w * tm.s, sh = h * tm.s;
+  tm.x = sw <= W ? (W - sw) / 2 : Math.min(0, Math.max(W - sw, tm.x));
+  tm.y = sh <= H ? (H - sh) / 2 : Math.min(0, Math.max(H - sh, tm.y));
+  $('tm-img').style.transform = `translate3d(${tm.x}px, ${tm.y}px, 0) scale(${tm.s})`;
+}
+// Zoom by factor k about a point in the panel (px from its top left)
+function mapZoomAt(k, px, py) {
+  const s0 = tm.s, s1 = Math.min(tm.max, Math.max(tm.min, s0 * k));
+  tm.x = px - (px - tm.x) * s1 / s0; tm.y = py - (py - tm.y) * s1 / s0; tm.s = s1;
+  mapApply();
+}
 {
-  let lastTap = 0, down = null;
-  $('tm-scroll').addEventListener('pointerdown', ev => { down = { x: ev.clientX, y: ev.clientY }; });
-  $('tm-scroll').addEventListener('pointerup', ev => {
-    if (!down || Math.hypot(ev.clientX - down.x, ev.clientY - down.y) > 10) { lastTap = 0; return; }   // a swipe, not a tap
-    const now = Date.now();
-    if (now - lastTap < 300) { setMapZoom((mapZoom + 1) % MAP_ZOOMS.length, { x: ev.clientX, y: ev.clientY }); lastTap = 0; }
-    else lastTap = now;
+  const box = $('tm-scroll'), pts = new Map();
+  let last = null, lastTap = 0, moved = 0;
+  const rel = e => { const r = box.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const pair = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; };
+  box.addEventListener('pointerdown', e => {
+    if (!tm.ready) return;
+    try { box.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
+    pts.set(e.pointerId, rel(e));
+    last = pts.size === 2 ? pair() : null;
+    if (pts.size === 1) moved = 0;
   });
+  box.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    const prev = pts.get(e.pointerId), cur = rel(e);
+    pts.set(e.pointerId, cur);
+    if (pts.size === 1) { tm.x += cur[0] - prev[0]; tm.y += cur[1] - prev[1]; moved += Math.hypot(cur[0] - prev[0], cur[1] - prev[1]); mapApply(); }
+    else if (pts.size === 2 && last) {
+      const now = pair();
+      tm.x += now.m[0] - last.m[0]; tm.y += now.m[1] - last.m[1];
+      mapZoomAt(now.d / Math.max(1, last.d), now.m[0], now.m[1]);
+      last = now; moved = 99;
+    }
+  });
+  const up = e => {
+    if (!pts.has(e.pointerId)) return;
+    const p = pts.get(e.pointerId);
+    pts.delete(e.pointerId);
+    last = pts.size === 2 ? pair() : null;
+    if (e.type !== 'pointerup' || pts.size || moved > 10) { if (moved > 10) lastTap = 0; return; }
+    const t = Date.now();
+    if (t - lastTap < 320) { mapZoomAt(tm.s * 2.2 > tm.max ? tm.min / tm.s * 1.0001 : 2.2, p[0], p[1]); lastTap = 0; }
+    else lastTap = t;
+  };
+  box.addEventListener('pointerup', up);
+  box.addEventListener('pointercancel', up);
+  box.addEventListener('wheel', e => { if (!tm.ready) return; e.preventDefault(); const [x, y] = rel(e); mapZoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025)), x, y); }, { passive: false });
+  // Safari's own pinch gesture would zoom the whole page
+  ['gesturestart', 'gesturechange'].forEach(t => box.addEventListener(t, e => e.preventDefault()));
+  const zb = (k) => () => { const W = box.clientWidth, H = box.clientHeight; mapZoomAt(k, W / 2, H / 2); };
+  $('tm-in').addEventListener('click', zb(1.6));
+  $('tm-out').addEventListener('click', zb(1 / 1.6));
 }
-window.addEventListener('resize', () => { if (!$('t-map').hidden && $('tm-img').src) setMapZoom(mapZoom); });
+window.addEventListener('resize', () => { if (!$('t-map').hidden && tm.ready) mapFit(false); });
 
 // Extras from the worker: Alta's report and the weather video (Alta only). Each draws on its own;
 // one that fails leaves its part out.
@@ -399,7 +439,7 @@ function renderHeader() {
     : R.opening ? '' : '<span class="pill">Opening TBA</span>';
   renderCams();
   document.querySelector('.tabs [data-tab="map"]').hidden = !R.trailMap;
-  if (R.trailMap) { $('tm-pdf').href = R.trailMap.pdf; $('tm-pdf').innerHTML = ICON.external; $('tm-img').alt = `${R.name} trail map`; }
+  if (R.trailMap) { $('tm-pdf').href = R.trailMap.pdf; $('tm-pdf').innerHTML = ICON.external; Object.assign($('tm-img'), { alt: `${R.name} trail map`, width: R.trailMap.w, height: R.trailMap.h }); }
   if (location.hash === '#map') showTab('map');
 }
 
@@ -454,11 +494,11 @@ function refreshCams() {
 setInterval(() => { if (!document.hidden && !$('t-cams').hidden && R) refreshCams(); }, CAM_REFRESH_MS);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('t-cams').hidden && R) refreshCams(); });
 
-// Full-screen cam: swipe or arrow keys for the next one
+// Full-screen cam: swipe or arrow keys for the next one; the link opens the resort's own cam page
 const lightbox = document.createElement('div');
 lightbox.className = 'lightbox'; lightbox.hidden = true;
 lightbox.setAttribute('role', 'dialog'); lightbox.setAttribute('aria-modal', 'true');
-lightbox.innerHTML = `<img alt=""><div class="lb-bar"><b></b><span class="cam-age"></span><button class="icon-btn" aria-label="Close">${ICON.close}</button></div>`;
+lightbox.innerHTML = `<img alt=""><div class="lb-bar"><b></b><span class="cam-age"></span><a class="icon-btn lb-link" target="_blank" rel="noopener">${ICON.external}</a><button class="icon-btn" aria-label="Close">${ICON.close}</button></div>`;
 document.body.appendChild(lightbox);
 function openCam(i) {
   const n = R.cams.images.length; i = (i + n) % n;
@@ -467,6 +507,8 @@ function openCam(i) {
   lightbox.querySelector('b').textContent = v.name;
   const a = camAge(i), ae = lightbox.querySelector('.cam-age');
   ae.textContent = a?.text || ''; ae.hidden = !a; ae.classList.toggle('old', !!a?.old);
+  const ln = lightbox.querySelector('.lb-link');
+  ln.href = R.cams.page; ln.setAttribute('aria-label', `${R.name} cams page`);
   lightbox.hidden = false; document.documentElement.classList.add('lb-open');
 }
 function closeCam() { lightbox.hidden = true; document.documentElement.classList.remove('lb-open'); }
