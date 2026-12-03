@@ -35,6 +35,7 @@
     moon: P('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'),
     star: P('<path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/>'),
     mountain: P('<path d="M3 20l6.5-11 4 6.5 2.5-4L21 20z"/><path d="M8 11.5l1.5 1.5 1.5-1.5"/>'),
+    home: P('<path d="M4 10.5L12 4l8 6.5"/><path d="M6 9v10h4.5v-5.5h3V19H18V9"/>'),
     lift: P('<path d="M3 5l18-3M12 3.5V9"/><rect x="7" y="9" width="10" height="8" rx="2"/><path d="M7 13h10"/>'),
     chart: P('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
     alert: P('<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17.5v.01"/>'),
@@ -53,8 +54,9 @@
     instagram: '<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="ig-g" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#feda75"/><stop offset=".3" stop-color="#fa7e1e"/><stop offset=".6" stop-color="#d62976"/><stop offset=".85" stop-color="#962fbf"/><stop offset="1" stop-color="#4f5bd5"/></linearGradient></defs><g fill="none" stroke="url(#ig-g)" stroke-width="2.2"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/></g><circle cx="17.3" cy="6.7" r="1.2" fill="url(#ig-g)"/></svg>',
     youtube: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="4.5" fill="#ff0033"/><path d="M10 9v6l5.2-3z" fill="#fff"/></svg>',
   };
-  // The three sections, in tab-bar order; home is the launcher that leads to them
+  // The tab bar: home (the launcher) and the three sections
   const SECTIONS = [
+    { id: 'home', href: './', label: 'Home', icon: 'home' },
     { id: 'resorts', href: 'resorts.html', label: 'Resorts', icon: 'lift' },
     { id: 'backcountry', href: 'backcountry.html', label: 'Backcountry', icon: 'mountain' },
     { id: 'accuracy', href: 'scorecard.html', label: 'Accuracy', icon: 'target' },
@@ -103,6 +105,16 @@
       nav.innerHTML = SECTIONS.map(x => `<a href="${x.href}" data-sec="${x.id}"${x.id === sec ? ' aria-current="page"' : ''}>${ICON[x.icon]}<span>${x.label}</span></a>`).join('');
       document.body.appendChild(nav);
     }
+    // A tab or back arrow for the page you're already on scrolls it to the top; one for the page you
+    // just came from steps back to it, so the phone's Back button never has to walk back through
+    // repeat copies of the same page
+    const same = (a, b) => { const p = u => { const x = new URL(u, location.href); return x.origin + x.pathname.replace(/(index)?(\.html)?$/, '') + x.search; }; return p(a) === p(b); };
+    document.addEventListener('click', e => {
+      const a = e.target.closest('.tabbar a, a[data-up]');
+      if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      if (same(a.href, location.href)) { e.preventDefault(); scrollTo({ top: 0, behavior: 'smooth' }); }
+      else if (document.referrer && history.length > 1 && same(a.href, document.referrer)) { e.preventDefault(); history.back(); }
+    });
     // No-signal bar
     const bar = document.createElement('div');
     bar.className = 'offline-bar'; bar.setAttribute('role', 'status');

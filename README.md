@@ -12,9 +12,9 @@ Then open http://localhost:8080.
 
 ## Files
 
-- `index.html`, `home.css`: home screen, three tiles: Resorts, Backcountry, Forecast Accuracy. Every other page has a tab bar for the same three (`theme.js`), and pages cross-fade where the browser supports view transitions
-- `resorts.html`, `resorts.css`, `resorts.js`: the resorts as cards, each with its Next 15 days (last 24 h, the three 5-day totals, a night and a day bar per ski day) and opening day; starred ones sort first, each opens its forecast
-- `snowbars.js`: the Next 15 days shared by the resorts list and the forecast pages, the snow colours (snow, mix, rain, 6"+ day) and the weather glyphs
+- `index.html`, `home.css`: home screen, three tiles: Resorts, Backcountry, Forecast Accuracy. Every other page has a tab bar with Home and the same three (`theme.js`); a tab or back arrow for the page you're on scrolls to the top, and one for the page you just came from steps back to it rather than stacking another copy. Pages cross-fade where the browser supports view transitions
+- `resorts.html`, `resorts.css`, `resorts.js`: the resorts as short cards, each with its next 15 days folded into one row (a bar per ski day with its inches) and opening day; starred ones sort first, each opens its forecast
+- `snowbars.js`: the Next 15 days (on a forecast page, each ski day's total on top of a night and a day bar; on the resorts list, folded to one bar per day), the snow colours (snow, mix, rain, 6"+ day) and the weather glyphs
 - `backcountry.html`, `backcountry.css`, `app.css`: the 3D map; phone bottom sheet with Tours / Tour / Map tabs
 - `app.js`: map, layers, avalanche rose, tours, and the tour card (distance, gain, time, high point; Start tour records your GPS track on the phone, Past tours lists those recordings, Learn more folds the profile, hazard numbers, runs, UAC slides and sources)
 - `risk.js`, `avalanche.js`: the Avalanche sheet (today's UAC rating, the last 7 days, four red-flag numbers, UAC's YouTube videos) and its red-flag thresholds
@@ -62,7 +62,7 @@ No invented data. Every number comes from one of these sources:
 | Live cams | Alta's and Snowbird's own cam pictures (Alta: alta.com/weather, its DigitalOcean and PrismCam feeds; Snowbird: snowbird.com webcams, HDRelay), shown as published and reloaded every minute; Brighton's and Solitude's own YouTube live streams, in YouTube's player; Palisades Tahoe's cams load inside its own page, so the app links there |
 | Snow level, NWS snow, alerts, forecast discussion | NWS api.weather.gov, each resort's grid cell (Alta SLC 108,167; Snowbird 107,166; Brighton 110,166; Solitude 109,167) |
 | Observed snow | Each resort's SNOTEL (above), fetched live |
-| Alta snow report (24 h on Next 15 days, Report tab) | Alta's own report on alta.com/weather (the `window.Alta` data its page is built from): 24 h snow, storm total, base, season total, mid (9,662 ft) and top-of-Collins (10,443 ft) temperatures, wind, road status, lifts and runs open; read by the worker (`/api/report`), cached 15 min. Other resorts: their SNOTEL and the forecast's current hour |
+| Alta snow report (24 h on What fell, Report tab) | Alta's own report on alta.com/weather (the `window.Alta` data its page is built from): 24 h snow, storm total, base, season total, mid (9,662 ft) and top-of-Collins (10,443 ft) temperatures, wind, road status, lifts and runs open; read by the worker (`/api/report`), cached 15 min. Other resorts: their SNOTEL and the forecast's current hour |
 | Trail map (Alta) | Alta's 2026–27 trail map as published on alta.com/plan-your-trip (the image shown there, and the PDF it links to), loaded from Alta's own image host |
 | Weather video (Alta) | Meteorologist Chris Tomer's daily Mountain Weather Update (YouTube @TheChristomer): newest uploads from the channel's public YouTube feed via the worker (`/api/video`, cached 30 min), played in YouTube's player |
 | Cam picture age | Each cam picture's Last-Modified header, read by the worker (`/api/camtimes`); PrismCam's clock runs ahead, so Alta's Mount Baldy and Albion Basin show none |
@@ -95,7 +95,7 @@ The app shows the numbers only; this is the method behind them (it used to sit b
 7. **Odds and ranges.** The same steps on all 82 ensemble runs give the chance of 6"+; the likely range is the middle half of the runs centred on the blend, widened by running the forecast 1.8°F warmer and colder (`TEMP_SPREAD_F`).
 8. **Everything else** (temperature, feels like, wind, cloud, freezing level) is the weighted blend of the four models; snow level is the NWS grid's, for about 7 days. Wind at Alta is corrected nightly against Hidden Peak.
 
-Bars are blue when at least 85% of the water falls as snow, green when at most 15% does, purple in between, orange for any 6"+ day. Days run 6 pm to 6 pm. "Last 24 h" is the rise in snow depth at the resort's SNOTEL.
+Bars are blue when at least 85% of the water falls as snow, green when at most 15% does, purple in between, orange for any 6"+ day. Days run 6 pm to 6 pm.
 
 ## Checked and not used
 

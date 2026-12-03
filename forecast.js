@@ -15,10 +15,9 @@ const wind = (dir, spd) => spd == null ? '–' : `${SNOW.compass(dir)}${Math.rou
 const chanceBg = c => c == null || c < 5 ? '' : `background: color-mix(in oklab, var(--s1) ${Math.round(c * 0.55)}%, transparent)`;
 
 // ---------- renderers ----------
-// Next 15 days (snowbars.js): the 24 h number is Alta's own report at Alta, else the resort's SNOTEL
-function renderSummary(b, data) {
-  const last = report?.last24 != null ? report.last24 : snotelDaily(data.snotel).at(-1)?.gain ?? null;
-  $('summary').innerHTML = next15(b, last);
+// Next 15 days (snowbars.js)
+function renderSummary(b) {
+  $('summary').innerHTML = next15(b);
   $('legend').innerHTML = snowLegend();
   fitStrips();
 }
@@ -256,7 +255,6 @@ function renderNws(data) {
     <details><summary>Full forecast discussion</summary><pre>${esc(afd)}</pre></details>`;
 }
 
-let report = null, lastShown = null;
 
 // Weather video (Alta): the channel's newest upload as a still frame that starts YouTube's player
 // when tapped
@@ -349,14 +347,14 @@ function mapZoomAt(k, px, py) {
 }
 window.addEventListener('resize', () => { if (!$('t-map').hidden && tm.ready) mapFit(false); });
 
-// Extras from the worker: Alta's report and the weather video (Alta only). Each draws on its own;
-// one that fails leaves its part out.
+// Extras from the worker: Alta's report (its 24 h snow, on What fell) and the weather video (Alta
+// only). Each draws on its own; one that fails leaves its part out.
 function loadExtras() {
   renderSocial();
   if (R.id === 'alta') getJSON('api/report').then(r => {
-    if (r.error) return;
-    report = r;
-    if (lastShown) renderSummary(lastShown.b, lastShown.data);
+    if (r.error || r.last24 == null) return;
+    $('alta24').innerHTML = `Alta 24 h <b>${Math.round(r.last24)}"</b>`;
+    $('alta24').hidden = false;
   }).catch(() => {});
   if (R.video) getJSON(`api/video?r=${R.id}`).then(v => { if (!v.error) renderVideo(v); }).catch(() => {});
 }
@@ -523,8 +521,7 @@ async function load(force) {
     if (!R) { R = await resortById(RESORT_ID); renderHeader(); loadExtras(); }
     const show = res => {
       const b = build(res);
-      lastShown = { b, data: res.data };
-      renderSummary(b, res.data); renderPeriods(b); renderHourly(b); renderModels(b);
+      renderSummary(b); renderPeriods(b); renderHourly(b); renderModels(b);
       renderObserved(res.data); renderNws(res.data);
       const errs = Object.entries(res.errors);
       const when = new Date(res.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });

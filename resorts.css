@@ -1,22 +1,18 @@
-/* Resorts list: one card per resort, the whole card opens the forecast. Builds on app.css. */
+/* Resorts list: one short card per resort, the whole card opens the forecast. Builds on app.css. */
 .rlist { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
 .rcard { position: relative; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-3); transition: border-color .15s; }
 .rcard:hover { border-color: var(--line-strong); }
 .rc-link { position: absolute; inset: 0; border-radius: var(--r-lg); z-index: 1; }
 .rc-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.rcard header { display: grid; grid-template-columns: 44px minmax(0, 1fr) var(--tap); grid-template-areas: "logo title star" "logo sub sub"; column-gap: var(--sp-3); align-items: center; }
-.rcard header .rbadge { grid-area: logo; }
-.rcard header .star { grid-area: star; }
+.rcard header { display: grid; grid-template-columns: 36px minmax(0, 1fr) var(--tap); grid-template-areas: "logo title star" "logo sub sub"; column-gap: var(--sp-2); align-items: center; margin-bottom: var(--sp-2); }
+.rcard header .rbadge { grid-area: logo; flex-basis: 36px; width: 36px; height: 36px; border-radius: 10px; font-size: 12px; }
+.rcard header .star { grid-area: star; margin: -8px -8px -8px 0; }   /* full glove-sized target without making the row taller */
 .rc-name { display: contents; }   /* name row beside the star, the subtitle runs under the star so it fits on one line */
 .rc-title { grid-area: title; display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--sp-2); }   /* the opening pill drops under the name when they don't fit */
-.rc-name h2 { margin: 0; font-size: var(--fs-xl); font-weight: 750; letter-spacing: -0.01em; line-height: 1.2; }
-.rc-name p { grid-area: sub; align-self: start; margin: 0; font-size: var(--fs-sm); line-height: 1.3; color: var(--muted); }
+.rc-name h2 { margin: 0; font-size: var(--fs-lg); font-weight: 750; letter-spacing: -0.01em; line-height: 1.15; }
+.rc-name p { grid-area: sub; align-self: start; margin: 0; font-size: var(--fs-xs); line-height: 1.3; color: var(--muted); }
 .star { position: relative; z-index: 2; color: var(--faint); }
 .star svg { fill: none; }
 .star.on { color: #f2c94c; }
 .star.on svg { fill: currentColor; }
-
-/* the days sit above the card's link so they can be swiped sideways (resorts.js opens the forecast on a tap) */
-.rcard .nx15 { position: relative; z-index: 2; margin-top: var(--sp-3); cursor: pointer; }
-.rc-wait { margin: var(--sp-3) 0 0; }
-.rc-wait .skeleton { margin-top: var(--sp-2); }
+.rc-wait { margin: 0; }
