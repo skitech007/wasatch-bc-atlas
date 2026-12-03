@@ -3,7 +3,7 @@
 // Map tiles and map fonts go in a second cache, cache-first, so a tour viewed (or
 // saved with "Save for offline") at home still draws with no signal on the skin track. The app's own
 // terrain-class tiles (/tiles/) stay in the shell cache, so a rebuild replaces them.
-const CACHE = 'atlas-shell-v27';
+const CACHE = 'atlas-shell-v28';
 const TILES = 'atlas-tiles-v1';
 const NET_WAIT_MS = 3000;       // how long the app's own files wait for the network before the cache
 let slowUntil = 0;              // after one wait runs out, go straight to the cache for 30 s (the page, scripts
@@ -19,7 +19,8 @@ const SHELL = [
   'data/tours.geojson', 'data/nhd_streams.geojson', 'lib/maplibre-gl-5.24.0.js', 'lib/maplibre-gl-5.24.0.css',
 ];
 const isTile = u => u.hostname === 'basemap.nationalmap.gov' || u.hostname === 'demotiles.maplibre.org'
-  || (u.hostname === 's3.amazonaws.com' && u.pathname.startsWith('/elevation-tiles-prod/'));
+  || (u.hostname === 's3.amazonaws.com' && u.pathname.startsWith('/elevation-tiles-prod/'))
+  || (u.origin === location.origin && u.pathname.startsWith('/photo/'));   // the aerial photo (worker/index.js)
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(

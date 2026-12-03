@@ -68,19 +68,65 @@ function paddedGrid(z, x, y) {
   return p;
 }
 
-function cellSize(z, y, r) {
-  const n = Math.PI - 2 * Math.PI * (y + (r + 0.5) / 256) / 2 ** z;
-  return EARTH_CIRC * Math.cos(Math.atan(Math.sinh(n))) / (256 * 2 ** z);
+// Ground size of one pixel in row r of an S px tile, in metres
+function cellSize(z, y, r, S = 256) {
+  const n = Math.PI - 2 * Math.PI * (y + (r + 0.5) / S) / 2 ** z;
+  return EARTH_CIRC * Math.cos(Math.atan(Math.sinh(n))) / (S * 2 ** z);
 }
 
-// Horn's method on the 3x3 window centred at grid index i. Returns [slopeDeg, aspectDeg|NaN].
-function hornAt(g, i, cs) {
-  const W = 258;
+// Slope for tiles finer than the elevation data (512 px tiles for sharp screens, and zooms past
+// DEM_MAX_Z): the gradient is worked out at the data's own pixels (Horn's 3x3 window, read at zoom
+// min(z + log2(S/256), DEM_MAX_Z)), then blended bilinearly to each of the tile's S² pixels, with the
+// elevation for the bands. Blending the gradient rather than the elevation keeps slope bands smooth
+// curves when zoomed in, not stair-stepped blocks. Returns { gx, gs, el } (gx east, gs south), or null.
+async function sampleGrad(z, x, y, S) {
+  const dz = Math.min(z + Math.log2(S / 256), DEM_MAX_Z), k = 2 ** (dz - z) * 256 / S;
+  const at = c => (c + 0.5) * k - 0.5;                     // tile-pixel centre → data-pixel index
+  const x0 = Math.floor(at(x * S)) - 1, x1 = Math.floor(at(x * S + S - 1)) + 2;
+  const y0 = Math.floor(at(y * S)) - 1, y1 = Math.floor(at(y * S + S - 1)) + 2;
+  const tx0 = Math.floor(x0 / 256), tx1 = Math.floor(x1 / 256), ty0 = Math.floor(y0 / 256), ty1 = Math.floor(y1 / 256);
+  const nx = tx1 - tx0 + 1, tiles = [];
+  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) tiles.push(demTile(dz, tx, ty));
+  const ts = await Promise.all(tiles);
+  const mid = ts[Math.floor((ty1 - ty0) / 2) * nx + Math.floor((tx1 - tx0) / 2)] || ts.find(Boolean);
+  if (!mid) return null;
+  const el = (ix, iy) => {
+    const t = ts[(Math.floor(iy / 256) - ty0) * nx + Math.floor(ix / 256) - tx0];
+    if (t) return t[(iy & 255) * 256 + (ix & 255)];
+    return mid[Math.min(255, Math.max(0, iy & 255)) * 256 + Math.min(255, Math.max(0, ix & 255))];   // missing neighbour: nearest edge
+  };
+  // the data patch, and Horn's sums (not yet divided by the cell size) at its inner pixels
+  const PW = x1 - x0 + 1, PH = y1 - y0 + 1, E = new Float32Array(PW * PH), HX = new Float32Array(PW * PH), HS = new Float32Array(PW * PH);
+  for (let j = 0; j < PH; j++) for (let i = 0; i < PW; i++) E[j * PW + i] = el(x0 + i, y0 + j);
+  for (let j = 1; j < PH - 1; j++) for (let i = 1; i < PW - 1; i++) {
+    const o = j * PW + i;
+    HX[o] = (E[o - PW + 1] + 2 * E[o + 1] + E[o + PW + 1]) - (E[o - PW - 1] + 2 * E[o - 1] + E[o + PW - 1]);
+    HS[o] = (E[o + PW - 1] + 2 * E[o + PW] + E[o + PW + 1]) - (E[o - PW - 1] + 2 * E[o - PW] + E[o - PW + 1]);
+  }
+  const gx = new Float32Array(S * S), gs = new Float32Array(S * S), ev = new Float32Array(S * S);
+  for (let r = 0; r < S; r++) {
+    const v = at(y * S + r) - y0, iy = Math.floor(v), fy = v - iy, cs8 = 8 * cellSize(z, y, r, S) / k;   // one data pixel is 1/k tile pixels
+    for (let q = 0; q < S; q++) {
+      const u = at(x * S + q) - x0, ix = Math.floor(u), fx = u - ix, o = iy * PW + ix, j = r * S + q;
+      const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
+      gx[j] = (HX[o] * w00 + HX[o + 1] * w10 + HX[o + PW] * w01 + HX[o + PW + 1] * w11) / cs8;
+      gs[j] = (HS[o] * w00 + HS[o + 1] * w10 + HS[o + PW] * w01 + HS[o + PW + 1] * w11) / cs8;
+      ev[j] = E[o] * w00 + E[o + 1] * w10 + E[o + PW] * w01 + E[o + PW + 1] * w11;
+    }
+  }
+  return { gx, gs, el: ev };
+}
+
+// Horn's method on the 3x3 window centred at grid index i of a W-wide grid. Returns [slopeDeg, aspectDeg|NaN].
+function hornAt(g, i, cs, W = 258) {
   const a = g[i - W - 1], b = g[i - W], c = g[i - W + 1];
   const d = g[i - 1], f = g[i + 1];
   const gg = g[i + W - 1], h = g[i + W], ii = g[i + W + 1];
   const gx = ((c + 2 * f + ii) - (a + 2 * d + gg)) / (8 * cs);   // dz/dx, east positive
   const gs = ((gg + 2 * h + ii) - (a + 2 * b + c)) / (8 * cs);   // dz/dy, south positive
+  return slopeAspect(gx, gs);
+}
+function slopeAspect(gx, gs) {
   const slope = Math.atan(Math.hypot(gx, gs)) * 180 / Math.PI;
   const aspect = slope < 1 ? NaN : (Math.atan2(-gx, gs) * 180 / Math.PI + 360) % 360;
   return [slope, aspect];
@@ -145,57 +191,68 @@ function terrainTileRaw(z, x, y) {
   if (terrainCache.size > 300) terrainCache.delete(terrainCache.keys().next().value);
   return p;
 }
-// The tile at any zoom from 11 up: deeper zooms are cut from the zoom-14 tile. null = no coverage.
-async function terrainTile(z, x, y) {
+// The avalanche-terrain class at each pixel of an S px tile at any zoom from 11 up, as a function
+// (r, q, key) → key(value); null = no coverage. Deeper zooms and 512 px tiles read the zoom-14 tile
+// with each pixel taking the class with the most weight among its four nearest data pixels, so the
+// edges between classes come out as smooth curves instead of big squares.
+async function terrainGrid(z, x, y, S = 256) {
   if (z < RUNOUT_MIN_Z) return null;
-  if (z <= RUNOUT_MAX_Z) return terrainTileRaw(z, x, y);
-  const f = 2 ** (z - RUNOUT_MAX_Z);
-  const parent = await terrainTileRaw(RUNOUT_MAX_Z, Math.floor(x / f), Math.floor(y / f));
-  if (!parent) return null;
-  const ox = (x % f) * 256 / f, oy = (y % f) * 256 / f, out = new Uint8Array(65536);
-  for (let r = 0; r < 256; r++) for (let q = 0; q < 256; q++) out[r * 256 + q] = parent[Math.floor(oy + r / f) * 256 + Math.floor(ox + q / f)];
-  return out;
+  const zs = Math.min(z, RUNOUT_MAX_Z), F = 2 ** (z - zs);
+  const t = await terrainTileRaw(zs, Math.floor(x / F), Math.floor(y / F));
+  if (!t) return null;
+  const sc = 256 / (S * F), ox = (x % F) * 256 / F - 0.5, oy = (y % F) * 256 / F - 0.5;
+  const cl = i => i < 0 ? 0 : i > 255 ? 255 : i, w = new Float32Array(8);
+  return (r, q, key) => {
+    const u = ox + (q + 0.5) * sc, v = oy + (r + 0.5) * sc;
+    if (sc >= 1) return key(t[cl(Math.round(v)) * 256 + cl(Math.round(u))]);   // not finer than the data
+    const ix = Math.floor(u), iy = Math.floor(v), fx = u - ix, fy = v - iy;
+    w.fill(0);
+    w[key(t[cl(iy) * 256 + cl(ix)])] += (1 - fx) * (1 - fy);
+    w[key(t[cl(iy) * 256 + cl(ix + 1)])] += fx * (1 - fy);
+    w[key(t[cl(iy + 1) * 256 + cl(ix)])] += (1 - fx) * fy;
+    w[key(t[cl(iy + 1) * 256 + cl(ix + 1)])] += fx * fy;
+    let best = 0;
+    for (let i = 1; i < 8; i++) if (w[i] > w[best]) best = i;
+    return best;
+  };
 }
+const atesOf = v => v & 7, runoutOf = v => v >> 3;
 
-/* Render one 256px analysis tile to PNG bytes. */
-async function renderTile(z, x, y, mode, mask, minSlope) {
-  const img = new ImageData(256, 256);
-  const put = (i, c) => { const o = i * 4; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; };
+/* Render one analysis tile, S px square (256, or 512 for sharp screens), to PNG bytes. */
+async function renderTile(z, x, y, mode, mask, minSlope, S = 256) {
+  const img = new ImageData(S, S), px = img.data;
+  const put = (j, c) => { const o = j * 4; px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; px[o + 3] = 255; };
   if (mode === 'ates' || mode === 'runout') {
-    const t = await terrainTile(z, x, y);
-    if (t) for (let i = 0; i < 65536; i++) {
-      const c = mode === 'ates' ? ATES_COLORS[t[i] & 7] : RUNOUT_COLORS[t[i] >> 3];
-      if (c) put(i, c);
+    const t = await terrainGrid(z, x, y, S);
+    if (t) for (let r = 0; r < S; r++) for (let q = 0; q < S; q++) {
+      const c = mode === 'ates' ? ATES_COLORS[t(r, q, atesOf)] : RUNOUT_COLORS[t(r, q, runoutOf)];
+      if (c) put(r * S + q, c);
     }
     return encodePng(img);
   }
-  const [g, terr] = await Promise.all([paddedGrid(z, x, y), mode === 'safe' ? terrainTile(z, x, y) : null]);
-  if (mode === 'safe' && !terr) return encodePng(img);
-  if (g) {
-    const px = img.data;
-    for (let r = 0; r < 256; r++) {
-      const cs = cellSize(z, y, r);
-      for (let q = 0; q < 256; q++) {
-        const i = (r + 1) * 258 + (q + 1);
-        const [s, a] = hornAt(g, i, cs);
-        let c = null;
-        if (mode === 'slope') c = slopeColor(s);
-        else if (mode === 'aspect') { if (s >= 10 && !isNaN(a)) c = ASPECT_COLORS[sectorOf(a)]; }
-        else if (mode === 'match') {
-          if (s >= minSlope && !isNaN(a) && (mask >> (bandOf(g[i]) * 8 + sectorOf(a))) & 1) c = MATCH_COLOR;
-        }
-        else if (mode === 'safe') { if (s < SAFE_MAX_SLOPE && terr[r * 256 + q] >> 3 === 0) c = SAFE_COLOR; }
-        if (c) {
-          const o = (r * 256 + q) * 4;
-          px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; px[o + 3] = 255;
-        }
+  // 256 px tiles up to the data's zoom read it directly; finer tiles blend its gradient (sampleGrad)
+  const native = S === 256 && z <= DEM_MAX_Z, W = 258;
+  const [g, terr] = await Promise.all([native ? paddedGrid(z, x, y) : sampleGrad(z, x, y, S), mode === 'safe' ? terrainGrid(z, x, y, S) : null]);
+  if (!g || (mode === 'safe' && !terr)) return encodePng(img);
+  for (let r = 0; r < S; r++) {
+    const cs = native ? cellSize(z, y, r) : 0;
+    for (let q = 0; q < S; q++) {
+      const j = r * S + q, i = (r + 1) * W + q + 1;
+      const [s, a] = native ? hornAt(g, i, cs) : slopeAspect(g.gx[j], g.gs[j]);
+      let c = null;
+      if (mode === 'slope') c = slopeColor(s);
+      else if (mode === 'aspect') { if (s >= 10 && !isNaN(a)) c = ASPECT_COLORS[sectorOf(a)]; }
+      else if (mode === 'match') {
+        if (s >= minSlope && !isNaN(a) && (mask >> (bandOf(native ? g[i] : g.el[j]) * 8 + sectorOf(a))) & 1) c = MATCH_COLOR;
       }
+      else if (mode === 'safe') { if (s < SAFE_MAX_SLOPE && terr(r, q, runoutOf) === 0) c = SAFE_COLOR; }
+      if (c) put(j, c);
     }
   }
   return encodePng(img);
 }
 async function encodePng(img) {
-  const cv = new OffscreenCanvas(256, 256);
+  const cv = new OffscreenCanvas(img.width, img.height);
   cv.getContext('2d').putImageData(img, 0, 0);
   const blob = await cv.convertToBlob({ type: 'image/png' });
   return blob.arrayBuffer();

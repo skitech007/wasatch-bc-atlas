@@ -47,7 +47,7 @@ maplibregl.addProtocol('wbca', (params, abort) => {
   return new Promise((resolve, reject) => {
     pending.set(id, { resolve, reject });
     abort.signal.addEventListener('abort', () => { pending.delete(id); reject(new DOMException('aborted', 'AbortError')); });
-    w.postMessage({ id, mode, z: +z, x: +x, y: +y, mask: +(u.searchParams.get('k') || 0), minSlope: +(u.searchParams.get('s') || 30) });
+    w.postMessage({ id, mode, z: +z, x: +x, y: +y, mask: +(u.searchParams.get('k') || 0), minSlope: +(u.searchParams.get('s') || 30), size: +(u.searchParams.get('p') || 256) });
   });
 });
 
@@ -125,8 +125,18 @@ const state = {
 };
 
 /* ---------- map ---------- */
+// Two base maps. Topo: USGS topo, tiles to zoom 16. Photo: USGS imagery (over the Cottonwoods a
+// winter, snow-on flight), its cached tiles to zoom 16 asked for one zoom deeper than usual so they're
+// sharp on phone screens, then from zoom 16 the full-resolution aerial photo (USGS NAIP Plus) through
+// the worker's /photo/ route, which keeps each drawn tile (worker/index.js).
 const BASEMAP = `${USGS}/USGSTopo/MapServer/tile/{z}/{y}/{x}`;
-const TERRAIN_EXAG = 1.4, ANALYSIS_OPACITY = 0.6;
+const IMAGERY = `${USGS}/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}`;
+const PHOTO = `${location.origin}/photo/{z}/{x}/{y}.jpg`, PHOTO_MIN_Z = 15, PHOTO_MAX_Z = 17;   // 1024 px images (worker/index.js)
+const BASE_LAYERS = { topo: ['base'], photo: ['imagery', 'photo'] };
+const TERRAIN_EXAG = 1.4, ANALYSIS_OPACITY = 0.6, MAX_ZOOM = 19;
+// Shading tiles are drawn at 512 px on sharp screens so they stay crisp
+const TILE_PX = devicePixelRatio >= 1.5 ? 512 : 256;
+const basemap = () => store.get('basemap', 'photo');
 
 let map;
 try { map = new maplibregl.Map({
@@ -136,6 +146,7 @@ try { map = new maplibregl.Map({
   pitch: store.get('pitch', 55),
   bearing: store.get('bearing', 15),
   maxPitch: 80,
+  maxZoom: MAX_ZOOM,
   hash: false,
   attributionControl: { compact: true },
   style: {
@@ -143,12 +154,16 @@ try { map = new maplibregl.Map({
     glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
     sources: {
       base: { type: 'raster', tiles: [BASEMAP], tileSize: 256, maxzoom: 16, attribution: '<a href="https://www.usgs.gov/programs/national-geospatial-program/national-map" target="_blank">USGS The National Map</a>' },
+      imagery: { type: 'raster', tiles: [IMAGERY], tileSize: 128, maxzoom: 16 },
+      photo: { type: 'raster', tiles: [PHOTO], tileSize: 512, minzoom: PHOTO_MIN_Z, maxzoom: PHOTO_MAX_Z, bounds: [-111.95, 40.45, -111.45, 40.75] },
       dem: { type: 'raster-dem', tiles: [DEM_URL], encoding: 'terrarium', tileSize: 256, maxzoom: DEM_MAX_Z, attribution: '<a href="https://registry.opendata.aws/terrain-tiles/" target="_blank">AWS Terrain Tiles / USGS 3DEP</a>' },
       demhs: { type: 'raster-dem', tiles: [DEM_URL], encoding: 'terrarium', tileSize: 256, maxzoom: DEM_MAX_Z },
     },
     layers: [
       { id: 'bg', type: 'background', paint: { 'background-color': '#1a2028' } },
-      { id: 'base', type: 'raster', source: 'base' },
+      { id: 'base', type: 'raster', source: 'base', layout: { visibility: basemap() === 'topo' ? 'visible' : 'none' } },
+      { id: 'imagery', type: 'raster', source: 'imagery', layout: { visibility: basemap() === 'photo' ? 'visible' : 'none' } },
+      { id: 'photo', type: 'raster', source: 'photo', layout: { visibility: basemap() === 'photo' ? 'visible' : 'none' }, paint: { 'raster-fade-duration': 150 } },
       { id: 'hillshade', type: 'hillshade', source: 'demhs', paint: { 'hillshade-exaggeration': 0.35, 'hillshade-shadow-color': '#26303a' } },
     ],
     sky: { 'sky-color': '#9cc3e6', 'horizon-color': '#dfe9f2', 'fog-color': '#dfe9f2', 'sky-horizon-blend': 0.5, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.85 },
@@ -160,9 +175,43 @@ try { map = new maplibregl.Map({
 // The graphics card can drop the map mid-session (out of memory, a GPU reset). MapLibre 5.24's own
 // recovery throws and comes back without the slope shading, so ask for a reload instead.
 map.on('webglcontextlost', () => mapError('<b>The graphics card dropped the map.</b><p>Reload to redraw it. Your route, tour, pins and view are kept.</p>'));
+// Turning the map: a quarter turn either way and a slow full turn (tap again, or touch the map, to
+// stop). With a mouse, twisting the map otherwise takes a right-drag; on a phone, two fingers do it,
+// so there only the full turn shows (backcountry.css).
+class RotateControl {
+  onAdd(m) {
+    const el = document.createElement('div');
+    el.className = 'maplibregl-ctrl maplibregl-ctrl-group rotate-ctrl';
+    const arrow = flip => `<svg viewBox="0 0 24 24" aria-hidden="true"${flip ? ' style="transform:scaleX(-1)"' : ''}><path d="M9 7H4V2"/><path d="M4.6 7A8.5 8.5 0 1 1 3.5 13"/></svg>`;
+    el.innerHTML = `<button type="button" class="rot-turn" data-turn="-90" aria-label="Turn left" title="Turn left">${arrow(false)}</button>`
+      + '<button type="button" class="rot-spin" aria-label="Spin 360°" title="Spin 360°" aria-pressed="false">360°</button>'
+      + `<button type="button" class="rot-turn" data-turn="90" aria-label="Turn right" title="Turn right">${arrow(true)}</button>`;
+    const spinBtn = el.querySelector('.rot-spin');
+    let left = 0;   // degrees of the full turn still to go
+    const spin = on => {
+      left = on ? 360 : 0;
+      spinBtn.setAttribute('aria-pressed', String(on)); spinBtn.classList.toggle('on', on);
+      if (on) step(); else m.stop();
+    };
+    const step = () => {
+      if (left <= 0) return spin(false);
+      const d = Math.min(45, left); left -= d;
+      m.easeTo({ bearing: m.getBearing() + d, duration: 1500 * d / 45, easing: t => t });
+    };
+    m.on('moveend', () => { if (left > 0) step(); else if (spinBtn.classList.contains('on')) spin(false); });
+    for (const ev of ['mousedown', 'touchstart', 'wheel']) m.getCanvasContainer().addEventListener(ev, () => { if (left > 0) spin(false); }, { passive: true });
+    spinBtn.onclick = () => spin(!spinBtn.classList.contains('on'));
+    el.querySelectorAll('.rot-turn').forEach(b => b.onclick = () => { spin(false); m.easeTo({ bearing: m.getBearing() + +b.dataset.turn, duration: 600 }); });
+    return el;
+  }
+  onRemove() {}
+}
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+map.addControl(new RotateControl(), 'top-right');
 map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-right');
 map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true } }), 'top-right');
+// The map credits start folded to their (i) button instead of covering the map
+map.once('idle', () => document.querySelector('.maplibregl-ctrl-attrib.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show'));
 
 /* ---------- tour styling ---------- */
 const TOUR_COLOR = '#2ee6ff';
@@ -201,7 +250,7 @@ function styleTours(selectedId) {
   map.setPaintProperty('tours-pin', 'text-opacity', v(1, 1, 0.6));
 }
 // Focus: fade every shading layer so the lines read at a glance; the toggle is remembered
-const FOCUS_FADE = { analysis: ['raster-opacity', 0.18], ates: ['raster-opacity', 0.2], runout: ['raster-opacity', 0.2], 'avy-fill': ['fill-opacity', 0.04], 'avy-line': ['line-opacity', 0.25], 'zones-line': ['line-opacity', 0.25], hillshade: ['hillshade-exaggeration', 0.15], base: ['raster-saturation', -0.55] };
+const FOCUS_FADE = { analysis: ['raster-opacity', 0.18], ates: ['raster-opacity', 0.2], runout: ['raster-opacity', 0.2], 'avy-fill': ['fill-opacity', 0.04], 'avy-line': ['line-opacity', 0.25], 'zones-line': ['line-opacity', 0.25], hillshade: ['hillshade-exaggeration', 0.15], base: ['raster-saturation', -0.55], imagery: ['raster-saturation', -0.55], photo: ['raster-saturation', -0.55] };
 function applyFocus(on) {
   state.focus = on; store.set('focus', on);
   const b = document.getElementById('focus-btn');
@@ -211,25 +260,26 @@ function applyFocus(on) {
     if (!map.getLayer(id)) continue;
     if (on) map.setPaintProperty(id, prop, v);
     else if (id === 'analysis') map.setPaintProperty(id, prop, ANALYSIS_OPACITY);
-    else map.setPaintProperty(id, prop, { ates: 0.55, runout: 0.55, 'avy-line': 0.85, 'zones-line': 0.8, hillshade: 0.35, base: 0 }[id] ?? null);
+    else map.setPaintProperty(id, prop, { ates: 0.55, runout: 0.55, 'avy-line': 0.85, 'zones-line': 0.8, hillshade: 0.35, base: 0, imagery: 0, photo: 0 }[id] ?? null);
   }
   if (!on && map.getLayer('avy-fill')) map.setPaintProperty('avy-fill', 'fill-opacity', ['case', ['boolean', ['feature-state', 'hover'], false], 0.35, 0.14]);
 }
 
 function analysisTiles() {
-  const q = state.mode === 'match' ? `?k=${state.mask}&s=${state.minSlope}` : '';
-  return [`wbca://${state.mode}/{z}/{x}/{y}${q}`];
+  const q = state.mode === 'match' ? `&k=${state.mask}&s=${state.minSlope}` : '';
+  return [`wbca://${state.mode}/{z}/{x}/{y}?p=${TILE_PX}${q}`];
 }
 
 map.once('style.load', async () => {
   map.setTerrain({ source: 'dem', exaggeration: TERRAIN_EXAG });
 
-  map.addSource('analysis', { type: 'raster', tiles: analysisTiles(), tileSize: 256, minzoom: 11, maxzoom: DEM_MAX_Z });
-  map.addLayer({ id: 'analysis', type: 'raster', source: 'analysis', paint: { 'raster-opacity': ANALYSIS_OPACITY, 'raster-fade-duration': 0, 'raster-resampling': 'nearest' } });
-  // Avalanche terrain tiles from tools/terrain_wasatch.py (zooms 11–14, over-zoomed above)
+  // Shading is worked out to zoom 18, past the elevation data's 15, by blending its gradient (dem.js sampleGrad)
+  map.addSource('analysis', { type: 'raster', tiles: analysisTiles(), tileSize: 256, minzoom: 11, maxzoom: 18 });
+  map.addLayer({ id: 'analysis', type: 'raster', source: 'analysis', paint: { 'raster-opacity': ANALYSIS_OPACITY, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } });
+  // Avalanche terrain tiles from tools/terrain_wasatch.py (data to zoom 14, drawn smooth to 18 by dem.js terrainGrid)
   for (const id of ['ates', 'runout']) {
-    map.addSource(id, { type: 'raster', tiles: [`wbca://${id}/{z}/{x}/{y}`], tileSize: 256, minzoom: RUNOUT_MIN_Z, maxzoom: RUNOUT_MAX_Z });
-    map.addLayer({ id, type: 'raster', source: id, layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.55, 'raster-fade-duration': 0, 'raster-resampling': 'nearest' } });
+    map.addSource(id, { type: 'raster', tiles: [`wbca://${id}/{z}/{x}/{y}?p=${TILE_PX}`], tileSize: 256, minzoom: RUNOUT_MIN_Z, maxzoom: 18 });
+    map.addLayer({ id, type: 'raster', source: id, layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.55, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } });
   }
 
   const [paths, zones] = await Promise.all([
@@ -376,6 +426,8 @@ function bindUI() {
   // shading and layers: chips
   document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
   setMode(state.mode);
+  document.querySelectorAll('[data-base]').forEach(b => b.onclick = () => setBasemap(b.dataset.base));
+  setBasemap(basemap());
   document.querySelectorAll('[data-layer]').forEach(b => {
     b.setAttribute('aria-pressed', String(store.get('layer.' + b.dataset.layer, b.getAttribute('aria-pressed') === 'true')));
     b.onclick = () => { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on)); store.set('layer.' + b.dataset.layer, on); applyLayerToggles(); };
@@ -408,36 +460,75 @@ function setSheet(st) {
   document.getElementById('panel').dataset.state = st;
   store.set('sheet', st);
 }
+// Drag the sheet by its handle or its tab row, or by the content: pulling down when the list is at its
+// top lowers the sheet, pushing up when the sheet isn't full raises it before the list scrolls (as
+// iOS sheets do). A tap on the handle steps peek → half → full → peek.
 function bindSheet() {
-  const sheet = document.getElementById('panel'), handle = document.getElementById('sheet-handle');
+  const sheet = document.getElementById('panel'), handle = document.getElementById('sheet-handle'), head = sheet.querySelector('.tabs');
   const order = ['peek', 'half', 'full'];
   sheet.dataset.state = store.get('sheet', 'peek');
-  let startY = null, startT = 0, moved = false;
-  const offsetOf = () => {
-    const m = new DOMMatrixReadOnly(getComputedStyle(sheet).transform);
-    return m.m42;
+  let drag = null;   // { y0, t0, on: moving the sheet }
+  const offsetOf = () => new DOMMatrixReadOnly(getComputedStyle(sheet).transform).m42;
+  const start = y => { drag = { y0: y, t0: offsetOf(), on: false }; };
+  const move = y => {
+    if (!drag.on) { drag.on = true; sheet.classList.add('dragging'); }
+    sheet.style.transform = `translateY(${Math.max(0, drag.t0 + y - drag.y0)}px)`;
   };
-  handle.addEventListener('pointerdown', e => {
-    startY = e.clientY; startT = offsetOf(); moved = false;
-    handle.setPointerCapture(e.pointerId); sheet.classList.add('dragging');
-  });
-  handle.addEventListener('pointermove', e => {
-    if (startY == null) return;
-    const dy = e.clientY - startY;
-    if (Math.abs(dy) > 4) moved = true;
-    sheet.style.transform = `translateY(${Math.max(0, startT + dy)}px)`;
-  });
-  const end = e => {
-    if (startY == null) return;
+  const end = y => {
+    const d = drag; drag = null;
+    if (!d?.on) return false;
     sheet.classList.remove('dragging'); sheet.style.transform = '';
-    const dy = e.clientY - startY; startY = null;
-    const i = order.indexOf(sheet.dataset.state);
-    if (!moved) setSheet(order[(i + 1) % 3]);
-    else if (dy < -40) setSheet(order[Math.min(2, i + 1)]);
-    else if (dy > 40) setSheet(order[Math.max(0, i - 1)]);
+    const dy = y - d.y0, i = order.indexOf(sheet.dataset.state);
+    // a long pull can skip a stop: past 45% of the screen goes two steps
+    const steps = Math.abs(dy) > innerHeight * 0.45 ? 2 : 1;
+    if (dy < -40) setSheet(order[Math.min(2, i + steps)]);
+    else if (dy > 40) setSheet(order[Math.max(0, i - steps)]);
+    return true;
   };
-  handle.addEventListener('pointerup', end);
-  handle.addEventListener('pointercancel', end);
+
+  // Handle and tab row: pointer events, followed on the window so the drag holds wherever the finger
+  // goes; a drag that ends on a tab doesn't also pick it
+  let swallowUntil = 0;
+  for (const el of [handle, head]) {
+    el.addEventListener('pointerdown', e => {
+      if (innerWidth >= 900 || e.button) return;
+      start(e.clientY);
+      const mv = ev => {
+        if (ev.pointerId !== e.pointerId || !drag || (!drag.on && Math.abs(ev.clientY - drag.y0) <= 6)) return;
+        move(ev.clientY);
+      };
+      const up = ev => {
+        if (ev.pointerId !== e.pointerId) return;
+        removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+        if (!drag) return;
+        if (end(ev.clientY)) swallowUntil = performance.now() + 400;
+        else if (el === handle && ev.type === 'pointerup') { const i = order.indexOf(sheet.dataset.state); setSheet(order[(i + 1) % 3]); }
+      };
+      addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+    });
+  }
+  head.addEventListener('click', e => { if (performance.now() < swallowUntil) { e.stopPropagation(); e.preventDefault(); } }, true);
+
+  // Content: touch events, so the list can still scroll natively when the sheet shouldn't move
+  let t = null;   // { y0, el, mode: null | 'sheet' | 'scroll' }
+  sheet.addEventListener('touchstart', e => {
+    if (innerWidth >= 900 || e.touches.length !== 1 || !e.target.closest('.tab') || e.target.closest('#rose, input, canvas')) { t = null; return; }
+    t = { y0: e.touches[0].clientY, el: e.target.closest('.tab'), mode: null };
+  }, { passive: true });
+  sheet.addEventListener('touchmove', e => {
+    if (!t) return;
+    const y = e.touches[0].clientY, dy = y - t.y0;
+    if (!t.mode) {
+      if (Math.abs(dy) < 6) return;
+      const atTop = t.el.scrollTop <= 0;
+      t.mode = (dy > 0 && atTop) || (dy < 0 && sheet.dataset.state !== 'full') ? 'sheet' : 'scroll';
+      if (t.mode === 'sheet') start(t.y0);
+    }
+    if (t.mode === 'sheet') { e.preventDefault(); move(y); }
+  }, { passive: false });
+  const tEnd = e => { if (t?.mode === 'sheet') end(e.changedTouches[0].clientY); t = null; };
+  sheet.addEventListener('touchend', tEnd);
+  sheet.addEventListener('touchcancel', tEnd);
 }
 
 function applyLayerToggles() {
@@ -466,6 +557,11 @@ function renderLegend() {
   else if (state.mode === 'safe') el.innerHTML = sw(SAFE_COLOR) + `<span>Under ${SAFE_MAX_SLOPE}° · no runout above</span>`;
   else el.innerHTML = '';
   el.classList.toggle('aspect', state.mode === 'aspect');
+}
+function setBasemap(name) {
+  store.set('basemap', name);
+  document.querySelectorAll('[data-base]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.base === name)));
+  for (const [k, ids] of Object.entries(BASE_LAYERS)) ids.forEach(id => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', k === name ? 'visible' : 'none'));
 }
 function setMode(mode) {
   state.mode = mode; store.set('mode', mode);
@@ -791,7 +887,8 @@ function offlineTiles(p, f) {
       for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) urls.push(tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y));
     }
   };
-  add(BASEMAP, 11, 16);
+  if (basemap() === 'topo') add(BASEMAP, 11, 16);
+  else { add(IMAGERY, 12, 16); add(PHOTO, PHOTO_MIN_Z, PHOTO_MIN_Z); }   // the deeper photo zooms load as you look
   add(DEM_URL, 10, DEM_MAX_Z);
   add(location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, '') + RUNOUT_URL, RUNOUT_MIN_Z, RUNOUT_MAX_Z);   // same URL the tile worker asks for
   return urls;

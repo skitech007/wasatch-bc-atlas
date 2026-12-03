@@ -15,13 +15,13 @@ Then open http://localhost:8080.
 - `index.html`, `home.css`: home screen, three tiles: Resorts, Backcountry, Forecast Accuracy. Every other page has a tab bar with Home and the same three (`theme.js`); a tab or back arrow for the page you're on scrolls to the top, and one for the page you just came from steps back to it rather than stacking another copy. Pages cross-fade where the browser supports view transitions
 - `resorts.html`, `resorts.css`, `resorts.js`: the resorts as short cards, each with its next 15 days folded into one row (a bar per ski day with its inches) and opening day; starred ones sort first, each opens its forecast
 - `snowbars.js`: the Next 15 days (on a forecast page, each ski day's total on top of a night and a day bar; on the resorts list, folded to one bar per day), the snow colours (snow, mix, rain, 6"+ day) and the weather glyphs
-- `backcountry.html`, `backcountry.css`, `app.css`: the 3D map; phone bottom sheet with Tours / Tour / Map tabs
+- `backcountry.html`, `backcountry.css`, `app.css`: the 3D map (Photo or Topo base, zoom to 19; turn ±90° and a 360° spin button beside the zoom buttons, the turn buttons on mouse screens only); phone bottom sheet with Tours / Tour / Map tabs that drags from its handle or tab row, and from the list when it's scrolled to the top
 - `app.js`: map, layers, avalanche rose, tours, and the tour card (distance, gain, time, high point; Start tour records your GPS track on the phone, Past tours lists those recordings, Learn more folds the profile, hazard numbers, runs, UAC slides and sources)
 - `risk.js`, `avalanche.js`: the Avalanche sheet (today's UAC rating, the last 7 days, four red-flag numbers, UAC's YouTube videos) and its red-flag thresholds
 - `tools/terrain_wasatch.py`: AutoATES-method terrain class and runout reach tiles (`tiles/runout/`), the tours (`data/tours.geojson`, from `tools/tours.json`: computed lines, map slope/aspect at each named run, avalanche-death locations nearby) and NHD streams. Needs `tools/requirements.txt`
 - `manifest.webmanifest`, `sw.js`, `icon-*.png`: add-to-home-screen app and offline shell
-- `dem.js`: terrain maths shared by the page and workers (Terrarium decode, Horn slope/aspect)
-- `tile-worker.js`: renders slope / aspect / rose-match tiles off the main thread
+- `dem.js`: terrain maths shared by the page and workers (Terrarium decode, Horn slope/aspect). Past the elevation data's zoom 15, and for 512 px tiles on sharp screens, slope is worked out at the data's own pixels and the gradient blended between them, so the slope bands stay smooth to zoom 18; ATES and runout classes are drawn the same way from their zoom-14 tiles, each pixel taking the class with the most weight among its four nearest data pixels
+- `tile-worker.js`: renders slope / aspect / rose-match / ATES / runout tiles off the main thread
 - `lib/`: MapLibre GL JS 5.24.0, unchanged from the npm package (BSD-3 licence alongside), served with the app so the map doesn't depend on a CDN
 - `forecast.html`, `forecast.css`, `forecast.js`: one resort's snow forecast, `forecast.html?r=alta|snowbird|brighton|solitude|palisades` (next 15 days with a night/day bar per ski day; day/night, weather video, UDOT Cottonwoods' newest Instagram posts (Alta), hourly, live cams with picture age, trail map, observed, NWS discussion, models)
 - `forecast-data.js`: fetches and blends the forecast data for a resort; shared by the forecast, resorts and home pages and the map panel
@@ -29,7 +29,7 @@ Then open http://localhost:8080.
 - `snow.js`: snow maths (Alta's measured snow-to-water ratio, rain/snow split, Kuchera for Palisades Tahoe, weighted blends)
 - `tools/calibrate.py <resort>`: measures each model's corrections at that resort's SNOTEL (water by lead day, storm direction, temperature by month and in storm hours); writes `data/<resort>_calibration.json`
 - `scorecard.html`, `scorecard.js`: Forecast Accuracy, how the Alta forecast has done against Atwater
-- `worker/index.js`, `wrangler.jsonc`: Cloudflare Worker that serves the site and, each morning, saves the forecast, Atwater readings and Hidden Peak wind (KV), learns the wind correction, and serves `/api/scorecard`, `/api/corrections`, `/api/avalanche` (UAC Salt Lake danger and history from avalanche.org, plus saved Hidden Peak wind) `/api/uphill` (Alta's uphill-travel status, read off alta.com/uphill-travel), `/api/report` (Alta's snow report), `/api/video?r=` (newest weather videos) and `/api/camtimes?r=` (when each cam picture was taken)
+- `worker/index.js`, `wrangler.jsonc`: Cloudflare Worker that serves the site and, each morning, saves the forecast, Atwater readings and Hidden Peak wind (KV), learns the wind correction, and serves `/api/scorecard`, `/api/corrections`, `/api/avalanche` (UAC Salt Lake danger and history from avalanche.org, plus saved Hidden Peak wind) `/api/uphill` (Alta's uphill-travel status, read off alta.com/uphill-travel), `/api/report` (Alta's snow report), `/api/video?r=` (newest weather videos) and `/api/camtimes?r=` (when each cam picture was taken) and `/photo/{z}/{x}/{y}.jpg` (the map's aerial photo at zooms 15–17, kept in Cloudflare's cache)
 - `data/`: data snapshots, each with its source recorded inside the file
 
 ## Deploy
@@ -49,7 +49,7 @@ No invented data. Every number comes from one of these sources:
 | Data | Source |
 |---|---|
 | Elevation, slope, aspect, route stats | AWS Terrain Tiles (Terrarium; USGS 3DEP in the US), calculated in the browser |
-| Basemaps | USGS The National Map |
+| Basemaps | USGS The National Map: Topo, and Imagery Only to zoom 16; past that, USGS NAIP Plus (imagery.nationalmap.gov, public domain; a winter, snow-on flight over the Cottonwoods) drawn as 1024 px images by the worker |
 | Avalanche paths | Utah SGID Avalanche Paths (1989 Wasatch Canyons Master Plan), State of Utah UPLAN copy, snapshot 2026-10-12 |
 | Forecast zones | UGRC SGID, UAC Forecast Zones |
 | Route ratings and stats | Utah Avalanche Center route pages (`data/uac_routes.json`) |

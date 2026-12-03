@@ -30,6 +30,13 @@ a.map-btn { padding: 0; width: 48px; }
   .avy-btn b { padding: 2px 8px; font-size: var(--fs-xs); }
 }
 
+/* Turning the map (app.js RotateControl): turn left, 360° spin, turn right; touch screens twist with
+   two fingers, so they get the spin only */
+.rotate-ctrl button { display: grid; place-items: center; color: var(--text); font: 800 12px/1 var(--font-display); letter-spacing: -0.02em; cursor: pointer; }
+.rotate-ctrl svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.rotate-ctrl .rot-spin.on { background: #2ee6ff !important; color: #06121c; }
+@media (hover: none) { .rotate-ctrl .rot-turn { display: none !important; } .rotate-ctrl .rot-spin { border-top: 0 !important; } }
+
 /* MapLibre's own controls, sized for gloves and matched to the app */
 .maplibregl-ctrl-group { background: var(--panel) !important; border: 1px solid var(--line); border-radius: 14px !important; box-shadow: var(--shadow) !important; backdrop-filter: blur(12px); overflow: hidden; }
 .maplibregl-ctrl-group button { width: 48px !important; height: 48px !important; min-height: 48px; border-radius: 0 !important; background-color: transparent !important; border: 0 !important; }
@@ -77,21 +84,26 @@ a.map-btn { padding: 0; width: 48px; }
 @media (max-width: 899px) {
   .sheet {
     left: 0; right: 0; bottom: 0; border-radius: 16px 16px 0 0; border-bottom: 0;
-    height: 86dvh; transform: translateY(calc(86dvh - var(--peek, 128px) - var(--nav-space))); transition: transform .3s cubic-bezier(0.2, 0.8, 0.2, 1);
+    --peek: 92px;   /* folded: the handle and the tab row show above the tab bar */
+    height: 86dvh; transform: translateY(calc(86dvh - var(--peek) - var(--nav-space))); transition: transform .3s cubic-bezier(0.2, 0.8, 0.2, 1);
     border-radius: 22px 22px 0 0;
   }
   .tab { padding-bottom: calc(24px + var(--nav-space)); }
   .sheet[data-state="half"] { transform: translateY(calc(86dvh - 50dvh)); }
   .sheet[data-state="full"] { transform: translateY(0); }
   .sheet.dragging { transition: none; }
+  .sheet .tab { transition: opacity .2s; }
+  .sheet[data-state="peek"]:not(.dragging) .tab { opacity: 0; }   /* folded: no half-hidden cards around the tab bar */
   .sheet-handle {
-    display: block; width: 100%; height: 26px; min-height: 26px; background: none; border: 0; padding: 0; cursor: grab; touch-action: none;
+    display: block; width: 100%; height: 22px; min-height: 22px; background: none; border: 0; padding: 0; cursor: grab; touch-action: none;
   }
-  .sheet-handle span { display: block; width: 44px; height: 5px; border-radius: 3px; background: var(--line-strong); margin: 9px auto 0; }
-  .tabs { padding-top: 2px; }
-  .maplibregl-ctrl-bottom-right { bottom: calc(132px + var(--nav-space)); }
-  .readout { top: auto; bottom: calc(136px + var(--nav-space)); right: 10px; }
-  .maplibregl-ctrl-top-right { top: env(safe-area-inset-top); }
+  .sheet-handle span { display: block; width: 40px; height: 5px; border-radius: 3px; background: var(--line-strong); margin: 8px auto 0; }
+  .tabs { margin-top: 2px; touch-action: none; }   /* the tab row drags the sheet too (app.js bindSheet) */
+  .tabs button { min-height: 42px; font-size: var(--fs-sm); }
+  .maplibregl-ctrl-bottom-right { bottom: calc(92px + 6px + var(--nav-space)); }
+  .readout { top: auto; bottom: calc(92px + 10px + var(--nav-space)); right: 10px; }
+  .maplibregl-ctrl-top-right { top: env(safe-area-inset-top); transition: opacity .2s; }
+  body:has(.sheet[data-state="full"]:not(.dragging)) .maplibregl-ctrl-top-right { opacity: 0; pointer-events: none; }   /* nothing to zoom behind a full sheet */
 }
 
 /* ---------- tours ---------- */

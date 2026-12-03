@@ -36,6 +36,8 @@ export default {
     if (url.pathname === '/api/avalanche') return avalancheCached(request, env, url.searchParams.get('asOf'));
     if (url.pathname === '/api/uphill') return uphillCached(request);
     if (url.pathname === '/api/corrections') return json((await env.SCORE.get('corrections', 'json')) || {}, 1800);
+    const ph = url.pathname.match(/^\/photo\/(\d+)\/(\d+)\/(\d+)\.jpg$/);
+    if (ph) return photoTile(request, +ph[1], +ph[2], +ph[3]);
     const resort = RESORTS[url.searchParams.get('r') || 'alta'];
     if (url.pathname === '/api/report') return edgeCached(request, '/api/report', 900, altaReport);
     if (url.pathname === '/api/camtimes' && resort) return edgeCached(request, `/api/camtimes?r=${resort.id}`, 60, () => camTimes(resort));
@@ -316,6 +318,29 @@ const pick = d => d ? { water: d.water, snow: d.snow, hi: d.hi, lo: d.lo, recons
 // ---------- resort extras: Alta's own report, cam picture times, weather video ----------
 const RESORTS = Object.fromEntries(resortsCfg.resorts.map(r => [r.id, r]));
 const UA = { 'User-Agent': 'wasatch-bc-atlas (https://wasatch-bc-atlas.mattsanford.workers.dev)' };
+
+// Aerial photo for the backcountry map's deep zooms: USGS NAIP Plus, the National Map's mosaic of NAIP
+// and high-resolution orthoimagery (public domain; over the Cottonwoods a winter, snow-on flight). Its
+// image server draws each image on request in about 5 s whatever the size, so each tile is one
+// 1024 px image (the map shows it as a sharp 512 px tile; zoom 17 is about 0.25 m a pixel, past the
+// photo's own detail), and a drawn tile is kept in Cloudflare's cache for 30 days. Zooms 15-17, over
+// the Central Wasatch only.
+const PHOTO = 'https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage';
+const PHOTO_Z = [15, 17], PHOTO_PX = 1024, PHOTO_BOX = [-111.95, 40.45, -111.45, 40.75];   // W S E N
+const MERC = 20037508.342789244;
+async function photoTile(request, z, x, y) {
+  const n = 2 ** z, lon = (x + 0.5) / n * 360 - 180, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 0.5) / n))) * 180 / Math.PI;
+  if (z < PHOTO_Z[0] || z > PHOTO_Z[1] || lon < PHOTO_BOX[0] || lon > PHOTO_BOX[2] || lat < PHOTO_BOX[1] || lat > PHOTO_BOX[3]) return new Response('Not found', { status: 404 });
+  const cache = caches.default, key = new Request(new URL(`/photo/${z}/${x}/${y}.jpg?px=${PHOTO_PX}`, request.url));
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  const w = 2 * MERC / n, bbox = [-MERC + x * w, MERC - (y + 1) * w, -MERC + (x + 1) * w, MERC - y * w].map(v => v.toFixed(2)).join(',');
+  const r = await fetch(`${PHOTO}?bbox=${bbox}&bboxSR=3857&imageSR=3857&size=${PHOTO_PX},${PHOTO_PX}&format=jpg&compressionQuality=80&f=image`, { headers: UA });
+  if (!r.ok || !(r.headers.get('content-type') || '').startsWith('image/')) return new Response('Photo unavailable', { status: 502, headers: { 'cache-control': 'no-store' } });
+  const res = new Response(r.body, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=2592000, immutable' } });
+  await cache.put(key, res.clone());
+  return res;
+}
 
 // Saves each answer in Cloudflare's cache for maxAge seconds; failures aren't cached
 async function edgeCached(request, path, maxAge, make) {

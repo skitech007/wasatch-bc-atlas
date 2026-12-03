@@ -38,7 +38,7 @@
   --r-sm: 8px; --r-md: 14px; --r-lg: 20px; --r-pill: 999px;
   --radius: var(--r-sm);
   --tap: 44px;   /* minimum touch target, gloves */
-  --nav-space: calc(env(safe-area-inset-bottom) + 86px);   /* room the tab bar takes at the bottom */
+  --nav-space: calc(env(safe-area-inset-bottom) + 74px);   /* room the tab bar takes at the bottom */
   --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
   font-size: 15px;
@@ -381,18 +381,19 @@ body[data-sec] .offline-bar { bottom: calc(var(--nav-space) + 8px); }
 /* ============ Tab bar: Home, Resorts, Backcountry, Accuracy (theme.js adds it to every page but home) ============ */
 .tabbar {
   position: fixed; z-index: 30; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 10px); transform: translateX(-50%);
-  width: min(460px, calc(100% - 24px)); display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 6px;
-  border-radius: 26px; background: var(--glass); border: 1px solid var(--glass-line);
+  width: min(420px, calc(100% - 24px)); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 5px;
+  border-radius: 24px; background: var(--glass); border: 1px solid var(--glass-line);
   backdrop-filter: blur(22px) saturate(1.7); -webkit-backdrop-filter: blur(22px) saturate(1.7);
   box-shadow: 0 16px 44px rgba(0, 0, 0, 0.5), var(--card-shine);
   view-transition-name: tabbar;
 }
 .tabbar a {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 54px; border-radius: 20px;
-  color: var(--muted); text-decoration: none; font-size: 11px; font-weight: 700; letter-spacing: 0.01em;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 48px; padding: 0 2px; border-radius: 19px;
+  color: var(--muted); text-decoration: none; font-size: 10.5px; font-weight: 700; letter-spacing: 0; white-space: nowrap;
   transition: color 0.2s, background-color 0.2s, transform 0.15s; -webkit-tap-highlight-color: transparent;
 }
-.tabbar a svg { width: 24px; height: 24px; }
+.tabbar a svg { width: 22px; height: 22px; }
+.tabbar a span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .tabbar a:active { transform: scale(0.94); }
 .tabbar a[aria-current="page"] { color: var(--accent); background: var(--accent-soft); }
 :root[data-theme="glare"] .tabbar a[aria-current="page"] { color: #fff; background: #05080c; }
