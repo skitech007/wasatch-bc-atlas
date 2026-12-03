@@ -1210,7 +1210,7 @@ function showTrack(pts, me = false) {
 async function loadAltaSnow() {
   const el = document.getElementById('alta-mini');   // the map panel no longer has the mini chart; marker only
   const marker = document.createElement('a');
-  marker.className = 'alta-marker'; marker.href = 'forecast.html?r=alta'; marker.title = 'Alta forecast point, 9,895 ft';
+  marker.className = 'alta-marker'; marker.href = 'forecast?r=alta'; marker.title = 'Alta forecast point, 9,895 ft';
   marker.innerHTML = '<b class="am-mono">AL</b><span>Alta</span>';
   new maplibregl.Marker({ element: marker, anchor: 'bottom' }).setLngLat([POINT.lon, POINT.lat]).addTo(map);
   try {

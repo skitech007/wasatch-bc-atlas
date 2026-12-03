@@ -3,7 +3,7 @@
 // Map tiles and map fonts go in a second cache, cache-first, so a tour viewed (or
 // saved with "Save for offline") at home still draws with no signal on the skin track. The app's own
 // terrain-class tiles (/tiles/) stay in the shell cache, so a rebuild replaces them.
-const CACHE = 'atlas-shell-v30';
+const CACHE = 'atlas-shell-v31';
 const TILES = 'atlas-tiles-v1';
 const NET_WAIT_MS = 3000;       // how long the app's own files wait for the network before the cache
 let slowUntil = 0;              // after one wait runs out, go straight to the cache for 30 s (the page, scripts
@@ -13,6 +13,7 @@ const SHELL = [
   './', 'index.html', 'home.css', 'backcountry.html', 'backcountry.css', 'app.css', 'app.js', 'dem.js', 'tile-worker.js',
   'risk.js', 'avalanche.js', 'forecast.html', 'forecast.css', 'forecast.js', 'forecast-data.js', 'snow.js',
   'snowbars.js', 'theme.js', 'resorts.html', 'resorts.css', 'resorts.js', 'data/resorts.json',
+  'resorts', 'forecast', 'backcountry', 'scorecard',   // the short addresses the links use
   'scorecard.html', 'scorecard.js', 'badge.svg', 'alta-mountain.svg', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png',
   'data/alta_calibration.json', 'data/snowbird_calibration.json', 'data/brighton_calibration.json', 'data/solitude_calibration.json', 'data/palisades_calibration.json',
   'data/avalanche_paths.geojson', 'data/uac_zones.geojson', 'data/uac_routes.json',
@@ -22,7 +23,16 @@ const isTile = u => u.hostname === 'basemap.nationalmap.gov' || u.hostname === '
   || (u.hostname === 's3.amazonaws.com' && u.pathname.startsWith('/elevation-tiles-prod/'))
   || (u.origin === location.origin && u.pathname.startsWith('/photo/'));   // the aerial photo (worker/index.js)
 
-self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
+// The site answers a page's .html address with a redirect to its short one (/resorts.html -> /resorts),
+// and Safari won't show a page a service worker hands it with a redirect inside ("Response served by
+// service worker has redirections"), so the cache keeps a plain copy without it
+const plain = async r => r.redirected ? new Response(await r.blob(), { status: r.status, statusText: r.statusText, headers: r.headers }) : r;
+
+self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => Promise.all(SHELL.map(async path => {
+  const r = await fetch(path);
+  if (!r.ok) throw new Error(`${path}: ${r.status}`);
+  await c.put(path, await plain(r));
+}))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== TILES).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 
@@ -51,12 +61,12 @@ self.addEventListener('fetch', e => {
   let answered = false;
   const net = fetch(e.request).then(r => {
     answered = true;
-    if (r.ok) { const copy = r.clone(); return caches.open(CACHE).then(c => c.put(e.request, copy)).then(() => r, () => r); }
+    if (r.ok) { const copy = r.clone(); return caches.open(CACHE).then(async c => c.put(e.request, await plain(copy))).then(() => r, () => r); }
     return r;
   });
   e.waitUntil(net.catch(() => {}));
   e.respondWith((async () => {
-    const cached = () => caches.match(e.request, { ignoreSearch: true });
+    const cached = () => caches.match(e.request, { ignoreSearch: true }).then(hit => hit && plain(hit));
     try {
       const slow = new Promise(res => setTimeout(res, Date.now() < slowUntil ? 0 : NET_WAIT_MS)).then(() => answered ? null : cached()).then(hit => {
         if (hit && !answered) slowUntil = Date.now() + 30000;

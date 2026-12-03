@@ -1,6 +1,6 @@
 // Resorts list: one short card per resort, like a favourites page, each with its next 15 days folded into
 // one row (snowbars.js). Starred resorts sort to the top; each card opens that resort's full forecast
-// (forecast.html?r=<id>). Data and maths come from forecast-data.js.
+// (forecast?r=<id>). Data and maths come from forecast-data.js.
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ft = v => Math.round(v).toLocaleString('en-US');
@@ -31,7 +31,7 @@ function render() {
     const star = f.includes(r.id);
     const opening = !r.opening ? 'Opening TBA' : r.opening > today ? `Opens ${shortDate(r.opening)}` : '';
     return `<article class="rcard nx" data-id="${r.id}">
-      <a class="rc-link" href="forecast.html?r=${r.id}" aria-label="${esc(r.name)} full forecast"></a>
+      <a class="rc-link" href="forecast?r=${r.id}" aria-label="${esc(r.name)} full forecast"></a>
       <header>
         ${resortBadge(r)}
         <div class="rc-name"><div class="rc-title"><h2>${esc(r.name)}</h2>${opening ? `<span class="pill warn">${opening}</span>` : ''}</div><p>${ft(r.point.ft)} ft · ${esc(r.canyon)}</p></div>

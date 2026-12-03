@@ -61,9 +61,9 @@
   // The tab bar: home (the launcher) and the three sections
   const SECTIONS = [
     { id: 'home', href: './', label: 'Home', icon: 'home' },
-    { id: 'resorts', href: 'resorts.html', label: 'Resorts', icon: 'lift' },
-    { id: 'backcountry', href: 'backcountry.html', label: 'Backcountry', icon: 'mountain' },
-    { id: 'accuracy', href: 'scorecard.html', label: 'Accuracy', icon: 'target' },
+    { id: 'resorts', href: 'resorts', label: 'Resorts', icon: 'lift' },
+    { id: 'backcountry', href: 'backcountry', label: 'Backcountry', icon: 'mountain' },
+    { id: 'accuracy', href: 'scorecard', label: 'Accuracy', icon: 'target' },
   ];
   // Weather glyphs for the forecast tables: one stroke style, readable at 20 px
   ICON.wx = {
