@@ -22,6 +22,16 @@ band, so it counts rain as no snow: one curve covers both the rain/snow split an
 Bands too thin to trust are merged with a neighbour, and the curve is made to never rise with
 temperature.
 
+Then the table is moved to Alta's mid-mountain study plot (9,662 ft), the number Alta reports and
+what skiers compare against. The co-op sits near the base, and the plot catches more snow: over 90
+storms since October 2022 it measured 21% more than the co-op, 16-20% more in cold storms and 45-75%
+more near freezing, where the base gets wet snow or rain. The plot's own days don't line up with the
+co-op's 6 pm-to-6 pm day, so the move is fitted on whole storms (runs of wet days in either record):
+the table read that many °F warmer (the plot is higher and colder) and scaled for the extra water
+it catches, choosing the pair with the smallest storm-by-storm miss among those whose total is within
+3% of the plot's. Source: Alta's daily new snow and water, saved by tools/alta_plot_history.py into
+tools/.cache/alta_plot/ (without it, the co-op table is written as is).
+
 Run: python3 -I tools/snow_ratio.py            (prints the table and writes the calibration files)
      python3 -I tools/snow_ratio.py --dry-run  (prints only)
 """
@@ -40,6 +50,9 @@ LAPSE_F_PER_FT = 0.0065 * 1.8 * 0.3048   # Open-Meteo's standard lapse rate, °F
 MIN_WATER = 0.20                   # co-op water for a day to count
 MIN_DAYS = 12                      # fewest days in a temperature band
 BAND_F = 2                         # band width, °F
+PLOT = ROOT / 'tools' / '.cache' / 'alta_plot'   # Alta mid-mountain plot, one file per season
+PLOT_FT = 9662
+PLOT_MAX_BIAS = 0.03               # the fitted total must be within this of the plot's
 
 
 def get(url):
@@ -133,6 +146,62 @@ def table(rows):
     return [[round(g[3] / g[1], 1), round(g[0] / g[1], 2), g[2]] for g in blocks]
 
 
+def interp(t, knots):
+    if t <= knots[0][0]:
+        return knots[0][1]
+    for (t0, r0), (t1, r1) in zip(knots, knots[1:]):
+        if t <= t1:
+            return r0 + (r1 - r0) * (t - t0) / (t1 - t0)
+    return knots[-1][1]
+
+
+def plot_days():
+    """{date: (new snow, new water)} from Alta's mid-mountain plot, or {} if not saved"""
+    out = {}
+    for f in sorted(PLOT.glob('*.json')):
+        for r in json.loads(f.read_text()):
+            if r.get('new_snow') is not None and r.get('new_water') is not None:
+                out[dt.date.fromisoformat(r['reported_at'])] = (float(r['new_snow']), float(r['new_water']))
+    return out
+
+
+def plot_fit(knots, coop, hours, plot):
+    """Fit (°F warmer to read the table, water factor) so each storm's co-op water and Atwater
+    temperature give the plot's snow. Returns (shift, factor, summary), or None without the record."""
+    dates = sorted(d for d in plot if d in coop and d >= FIRST)
+    wet = [d for d in dates if coop[d][1] >= 0.05 or plot[d][1] >= 0.05]
+    storms, cur = [], []
+    for d in wet:
+        if cur and (d - cur[-1]).days > 1:
+            storms.append(cur)
+            cur = []
+        cur.append(d)
+    if cur:
+        storms.append(cur)
+    temps = {d: storm_temp(hours, d)[0] for s in storms for d in s if coop[d][1] > 0}
+    storms = [s for s in storms if sum(coop[d][1] for d in s) >= 0.3 and all(temps[d] is not None for d in s if d in temps)]
+    if len(storms) < 30:
+        return None
+    measured = [sum(plot[d][0] for d in s) for s in storms]
+    total = sum(measured)
+    forecast = lambda shift, factor: [sum(coop[d][1] * factor * interp(temps[d] - shift, knots) for d in s if d in temps) for s in storms]
+    fits = []
+    for shift in [x / 2 for x in range(0, 13)]:
+        for factor in [1 + x / 100 for x in range(0, 21)]:
+            fc = forecast(shift, factor)
+            bias = sum(fc) / total - 1
+            miss = sum(abs(f - m) for f, m in zip(fc, measured)) / len(storms)
+            fits.append((abs(bias) > PLOT_MAX_BIAS, miss, shift, factor, bias))
+    _, miss, shift, factor, bias = min(fits)
+    plain = forecast(0, 1)
+    summary = {'storms': len(storms), 'plot_snow': round(total), 'coop_snow': round(sum(sum(coop[d][0] for d in s) for s in storms)),
+               'miss_in': round(miss, 1), 'bias_pct': round(100 * bias, 1),
+               'unmoved_miss_in': round(sum(abs(f - m) for f, m in zip(plain, measured)) / len(storms), 1),
+               'unmoved_bias_pct': round(100 * (sum(plain) / total - 1), 1),
+               'from': str(min(d for s in storms for d in s)), 'to': str(max(d for s in storms for d in s))}
+    return shift, round(factor, 2), summary
+
+
 def main():
     last = dt.date.today() - dt.timedelta(days=1)
     coop = coop_days(last)
@@ -155,17 +224,33 @@ def main():
     print('temp while it fell (°F, Atwater)   snow per inch of water   days')
     for t, r, n in knots:
         print(f'  {t:6.1f}                             {r:5.1f}                  {n:3d}')
+    fit = plot_fit([[t, r] for t, r, _ in knots], coop, hours, plot_days())
+    if fit:
+        shift, factor, summ = fit
+        knots = [[round(t + shift, 1), round(r * factor, 2), n] for t, r, n in knots]
+        print(f"\nMoved to Alta's mid-mountain plot ({PLOT_FT:,} ft), {summ['storms']} storms {summ['from']} to {summ['to']} "
+              f"(plot {summ['plot_snow']} in vs co-op {summ['coop_snow']} in): read {shift} F warmer, x{factor:.2f}; "
+              f"storm miss {summ['unmoved_miss_in']} -> {summ['miss_in']} in, total {summ['unmoved_bias_pct']:+}% -> {summ['bias_pct']:+}%")
+        for t, r, n in knots:
+            print(f'  {t:6.1f}                             {r:5.1f}                  {n:3d}')
+    else:
+        print('\nNo saved Alta plot record (tools/alta_plot_history.py): table left at the co-op')
     if '--dry-run' in sys.argv:
         return
     entry = {
-        'what': 'Inches of snow per inch of water by air temperature while it falls, measured at Alta; counts rain as no snow',
+        'what': ("Inches of snow per inch of water by air temperature while it falls, as Alta's mid-mountain plot measures it; counts rain as no snow"
+                 if fit else 'Inches of snow per inch of water by air temperature while it falls, measured at Alta; counts rain as no snow'),
         'knots': [[t, r] for t, r, _ in knots],
         'days': [n for _, _, n in knots],
         'temperature': 'Atwater SNOTEL (8,750 ft) hourly air temperature, weighted by the hourly gauge rise over each co-op day',
-        'source': 'NWS co-op ALTA 420072 (8,710 ft) daily new snow and water, 24 h to 6 pm, via ACIS; NRCS SNOTEL 1308:UT:SNTL hourly',
+        'source': 'NWS co-op ALTA 420072 (8,710 ft) daily new snow and water, 24 h to 6 pm, via ACIS; NRCS SNOTEL 1308:UT:SNTL hourly'
+                  + ("; moved to Alta's mid-mountain study plot (9,662 ft) daily new snow and water, alta.com/weather" if fit else ''),
         'period': f'{FIRST} to {last}, October-May, days with {MIN_WATER}"+ of water',
         'generated': str(dt.date.today()),
     }
+    if fit:
+        entry['plot_fit'] = {'shift_f': shift, 'water_factor': factor, **summ,
+                             'note': "co-op table read shift_f warmer and scaled by water_factor, fitted on whole storms to Alta's plot"}
     resorts = {r['id']: r for r in json.loads((ROOT / 'data' / 'resorts.json').read_text())['resorts']}
     for rid in RESORTS:
         r = resorts[rid]

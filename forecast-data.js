@@ -196,8 +196,9 @@ async function getEnsemble(query) {
 // fresh fetch can take 20 s or fail.
 async function fetchAll(force, resortId = 'alta', onSaved) {
   const r = await resortById(resortId);
-  // v6: the calibration gained the measured snow ratio; older saved copies would mix methods
-  const cacheKey = `${r.id}-forecast-v6`;
+  // v6: the calibration gained the measured snow ratio; v7: it moved to Alta's mid-mountain plot.
+  // A saved copy carries its calibration, so a new one makes old copies go
+  const cacheKey = `${r.id}-forecast-v7`;
   if (!force) {
     let c = null;
     try { c = JSON.parse(localStorage.getItem(cacheKey)); } catch { /* storage unavailable: fetch fresh */ }

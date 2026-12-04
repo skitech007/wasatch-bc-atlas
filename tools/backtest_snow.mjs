@@ -103,6 +103,12 @@ const variants = {
   measured: calib,
   top: { ...calib, snow_ratio: { ...snow_ratio, offset_f: 0 } },
 };
+// Trial tables before writing one: ALT_RATIOS="name:shiftF:waterFactor,..." moves the table that many
+// °F warmer and scales it, e.g. to try fits against Alta's mid-mountain plot (tools/snow_ratio.py)
+for (const spec of (process.env.ALT_RATIOS || '').split(',').filter(Boolean)) {
+  const [name, sh, fa] = spec.split(':');
+  variants[name] = { ...calib, snow_ratio: { ...snow_ratio, knots: snow_ratio.knots.map(([t, r]) => [t + +sh, r * +fa]) } };
+}
 const SHIFT = 3;   // °F, for the range: the same forecast if it ran this much warmer / colder
 const rows = [];
 const tempErr = Object.fromEntries([...ids, 'blend'].map(id => [id, []]));
