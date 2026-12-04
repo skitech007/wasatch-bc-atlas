@@ -71,4 +71,3 @@ $('list').addEventListener('click', ev => {
 $('refresh').onclick = () => load(true);
 $('legend').innerHTML = snowLegend();
 load(false);
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

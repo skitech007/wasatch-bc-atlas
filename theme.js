@@ -127,6 +127,13 @@
     document.body.appendChild(bar);
     addEventListener('online', () => { bar.hidden = true; });
     addEventListener('offline', () => { bar.hidden = false; });
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   });
+  // Offline copy (sw.js): registered once the page has loaded, so its download doesn't hold the page
+  // up. A new version taking over in the first seconds after opening (a deploy since last time)
+  // reloads the page once so it's the new one; later than that, the next page picks it up.
+  if ('serviceWorker' in navigator) {
+    const updating = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (updating && performance.now() < 15000) location.reload(); });
+    addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  }
 })();

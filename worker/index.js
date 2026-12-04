@@ -32,6 +32,7 @@ const mean = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : null;
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/sw.js') return stampedServiceWorker(request, env);
     if (url.pathname === '/api/scorecard') return json(await scorecard(env), 600);
     if (url.pathname === '/api/avalanche') return avalancheCached(request, env, url.searchParams.get('asOf'));
     if (url.pathname === '/api/uphill') return uphillCached(request);
@@ -54,6 +55,17 @@ export default {
     ctx.waitUntil(nightly(env));
   },
 };
+
+// The offline copy (sw.js) serves the app's files from its own cache without asking the network, so
+// each deploy must give that cache a new name: the deploy's version id goes on the end of CACHE.
+// Phones see a changed sw.js, download the new files as one set, and switch to them.
+async function stampedServiceWorker(request, env) {
+  const r = await env.ASSETS.fetch(request);
+  if (!r.ok) return r;
+  const id = (env.VERSION?.id || 'dev').slice(0, 8);
+  const body = (await r.text()).replace(/const CACHE = '([^']+)'/, (m, name) => `const CACHE = '${name}-${id}'`);
+  return new Response(body, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' } });
+}
 
 // ---------- nightly ----------
 async function nightly(env) {

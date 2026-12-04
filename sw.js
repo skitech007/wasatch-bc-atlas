@@ -1,13 +1,13 @@
-// Offline shell: the app's own pages and scripts come from the network when there is one and from
-// this cache when there isn't. /api (live forecasts and avalanche data) is never cached here.
-// Map tiles and map fonts go in a second cache, cache-first, so a tour viewed (or
-// saved with "Save for offline") at home still draws with no signal on the skin track. The app's own
-// terrain-class tiles (/tiles/) stay in the shell cache, so a rebuild replaces them.
-const CACHE = 'atlas-shell-v31';
+// Offline shell: the app's own pages and scripts are kept in a cache made for each deploy and served
+// straight from it, so the app opens at once, even with one bar, instead of asking the network first.
+// worker/index.js adds the deploy's version to CACHE when it serves this file, so a deploy installs
+// the new files as one set, and the next page (or a page opened seconds before) switches to it.
+// /api (live forecasts and avalanche data) is never cached here. Map tiles and map fonts go in a
+// second cache, cache-first, so a tour viewed (or saved with "Save for offline") at home still draws
+// with no signal on the skin track. The app's own terrain-class tiles (/tiles/) stay in the shell
+// cache, so a rebuild replaces them.
+const CACHE = 'atlas-shell-v32';
 const TILES = 'atlas-tiles-v1';
-const NET_WAIT_MS = 3000;       // how long the app's own files wait for the network before the cache
-let slowUntil = 0;              // after one wait runs out, go straight to the cache for 30 s (the page, scripts
-                                // and data load one after another, so the waits would add up)
 const TILE_MAX = 12000;          // entries kept; the oldest go first past this
 const SHELL = [
   './', 'index.html', 'home.css', 'backcountry.html', 'backcountry.css', 'app.css', 'app.js', 'dem.js', 'tile-worker.js',
@@ -26,10 +26,11 @@ const isTile = u => u.hostname === 'basemap.nationalmap.gov' || u.hostname === '
 // The site answers a page's .html address with a redirect to its short one (/resorts.html -> /resorts),
 // and Safari won't show a page a service worker hands it with a redirect inside ("Response served by
 // service worker has redirections"), so the cache keeps a plain copy without it
-const plain = async r => r.redirected ? new Response(await r.blob(), { status: r.status, statusText: r.statusText, headers: r.headers }) : r;
+const bare = async r => new Response(await r.blob(), { status: r.status, statusText: r.statusText, headers: r.headers });
+const plain = r => r.redirected ? bare(r) : r;
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => Promise.all(SHELL.map(async path => {
-  const r = await fetch(path);
+  const r = await fetch(path, { cache: 'no-cache' });
   if (!r.ok) throw new Error(`${path}: ${r.status}`);
   await c.put(path, await plain(r));
 }))).then(() => self.skipWaiting())));
@@ -55,26 +56,20 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (u.origin !== location.origin || u.pathname.startsWith('/api/')) return;
-  // Network first, but a weak signal mustn't leave the app spinning: one bar in the canyon can take a
-  // minute to fail. After 3 s with no answer, use the cached copy if there is one; the network's
-  // answer still refreshes the cache when it arrives.
-  let answered = false;
-  const net = fetch(e.request).then(r => {
-    answered = true;
-    if (r.ok) { const copy = r.clone(); return caches.open(CACHE).then(async c => c.put(e.request, await plain(copy))).then(() => r, () => r); }
-    return r;
-  });
-  e.waitUntil(net.catch(() => {}));
+  // A page's address can carry ?r=alta etc., so pages match their cached copy without it; a page is
+  // handed over as a fresh response so the address bar keeps the address asked for
+  const nav = e.request.mode === 'navigate';
   e.respondWith((async () => {
-    const cached = () => caches.match(e.request, { ignoreSearch: true }).then(hit => hit && plain(hit));
+    const c = await caches.open(CACHE);
+    const hit = await c.match(e.request, { ignoreSearch: nav });
+    if (hit) return nav ? bare(hit) : hit;
+    // Not saved yet (a logo, a terrain tile): from the network, kept for next time
     try {
-      const slow = new Promise(res => setTimeout(res, Date.now() < slowUntil ? 0 : NET_WAIT_MS)).then(() => answered ? null : cached()).then(hit => {
-        if (hit && !answered) slowUntil = Date.now() + 30000;
-        return hit;
-      });
-      return (await Promise.race([net, slow])) || await net;   // slow with nothing cached: keep waiting
+      const r = await fetch(e.request);
+      if (r.ok) await c.put(e.request, await plain(r.clone())).catch(() => {});
+      return r;
     } catch {
-      return (await cached()) || Response.error();
+      return Response.error();
     }
   })());
 });

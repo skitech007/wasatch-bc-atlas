@@ -7,8 +7,9 @@
   "assets": {
     "directory": ".",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/sw.js"]   // sw.js gets the deploy's version stamped in
   },
+  "version_metadata": { "binding": "VERSION" },
   "kv_namespaces": [
     { "binding": "SCORE", "id": "3407791d6d9949d6a20062d10d564e40" }
   ],
