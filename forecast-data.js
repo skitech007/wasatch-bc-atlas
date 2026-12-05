@@ -219,7 +219,7 @@ async function fetchAll(force, resortId = 'alta', onSaved) {
     // Forecast discussion from the resort's NWS office (SLC, or REV for Palisades Tahoe)
     afd: getJSON(`https://api.weather.gov/products/types/AFD/locations/${r.nws.split('/')[0]}`).then(l => getJSON(l['@graph'][0]['@id'])),
     snotel: getJSON(`https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=${r.snotel.triplet}&elements=SNWD,WTEQ,PREC,TOBS&duration=DAILY`
-      + `&beginDate=${addDays(today, -31)}&endDate=${today}`),
+      + `&beginDate=${addDays(today, -31)}&endDate=${today}`, 8000),
   };
   const names = Object.keys(jobs);
   const settled = await Promise.allSettled(Object.values(jobs));
@@ -231,8 +231,11 @@ async function fetchAll(force, resortId = 'alta', onSaved) {
     out.data.nws = { snowLevel: p.snowLevel, snowfallAmount: p.snowfallAmount, probabilityOfPrecipitation: p.probabilityOfPrecipitation, updateTime: p.updateTime };
   }
   // Only cache a complete fetch, so one source's hiccup isn't kept for the whole cache window
-  // (the corrections endpoint doesn't exist on a local server, so it doesn't count)
-  if (!Object.keys(out.errors).filter(k => k !== 'corrections').length) {
+  // (the corrections endpoint doesn't exist on a local server, so it doesn't count). SNOTEL doesn't
+  // count either: the forecast doesn't use it, and USDA's server can be down for hours (Dec 2026),
+  // which would otherwise make every open wait out its timeout again. Its readings come back with
+  // the next fetch after CACHE_MIN.
+  if (!Object.keys(out.errors).filter(k => k !== 'corrections' && k !== 'snotel').length) {
     try { localStorage.setItem(cacheKey, JSON.stringify(out)); } catch { /* quota or private mode */ }
   }
   return { ...out, resort: r };
