@@ -41,7 +41,7 @@ globalThis.altaToday = altaToday;
 function forecastToday(b) {
   const d = b.days[0];
   if (!d) return null;
-  const hs = b.hours.filter(h => skiDay(h.t) === d.date);
+  const hs = b.allHours.filter(h => skiDay(h.t) === d.date);
   const rain = hs.reduce((s, h) => s + (h.water || 0) * (1 - (h.frac ?? 1)), 0);
   const day = b.periods.find(p => p.isDay && p.date === d.date);
   return { snow: d.snow ?? 0, water: d.water ?? 0, rain, high: day?.tempF ?? null };

@@ -525,7 +525,7 @@ async function load(force) {
       renderObserved(res.data); renderNws(res.data);
       const errs = Object.entries(res.errors);
       const when = new Date(res.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-      const down = errs.filter(([k]) => k !== 'corrections');
+      const down = errs.filter(([k]) => !OPTIONAL.includes(k));
       $('status').innerHTML = [`${ft(R.point.ft)} ft`, res.saved ? `saved ${when} · updating…` : `updated ${when}`, ...(down.length ? [`<span class="warn">${down.length} source${down.length > 1 ? 's' : ''} down</span>`] : [])]
         .map(t => `<span class="part">${t}</span>`).join('');
       if (!res.saved) $('alerts').insertAdjacentHTML('beforeend', down.length ? `<div class="alert"><b>Some sources didn't answer:</b> ${esc(down.map(([k]) => k).join(', '))}. The rest of the blend is shown.</div>` : '');

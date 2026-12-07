@@ -150,6 +150,8 @@ const resortById = async id => { const rs = await loadResorts(); return rs.find(
 
 // ---------- fetching ----------
 const CACHE_MIN = 20;
+// Sources the forecast can do without: a fetch missing only these is still saved and isn't "down"
+const OPTIONAL = ['corrections', 'snotel', 'report'];
 // An older saved forecast is still drawn at once while a fresh one loads (see fetchAll's onSaved)
 const SAVED_MAX_H = 48;
 
@@ -210,10 +212,11 @@ async function fetchAll(force, resortId = 'alta', onSaved) {
   const jobs = {
     calib: getJSON(`data/${r.id}_calibration.json`),
     // Temperature and wind corrections re-learned nightly by the scorecard worker, for Alta only
-    // (absent when running locally)
-    ...(r.id === 'alta' ? { corrections: getJSON('api/corrections') } : {}),
-    det: getForecast(omQuery({ hourly: HOURLY_VARS.join(','), models: MODELS.map(m => m.id).join(',') }, pt)),
-    ens: getEnsemble(omQuery({ hourly: 'precipitation,temperature_2m', models: ENSEMBLES.map(e => e.id).join(',') }, pt)),
+    // (absent when running locally), and Alta's report with the mid-mountain plot's hourly readings
+    ...(r.id === 'alta' ? { corrections: getJSON('api/corrections'), report: getJSON('api/report') } : {}),
+    // From yesterday, so today's ski day has its evening before (6 pm to midnight) too
+    det: getForecast(omQuery({ hourly: HOURLY_VARS.join(','), models: MODELS.map(m => m.id).join(','), past_days: 1 }, pt)),
+    ens: getEnsemble(omQuery({ hourly: 'precipitation,temperature_2m', models: ENSEMBLES.map(e => e.id).join(','), past_days: 1 }, pt)),
     nws: getJSON(`https://api.weather.gov/gridpoints/${r.nws}`),
     alerts: getJSON(`https://api.weather.gov/alerts/active?point=${pt.lat},${pt.lon}`),
     // Forecast discussion from the resort's NWS office (SLC, or REV for Palisades Tahoe)
@@ -221,8 +224,13 @@ async function fetchAll(force, resortId = 'alta', onSaved) {
     snotel: getJSON(`https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=${r.snotel.triplet}&elements=SNWD,WTEQ,PREC,TOBS&duration=DAILY`
       + `&beginDate=${addDays(today, -31)}&endDate=${today}`, 8000),
   };
-  const names = Object.keys(jobs);
-  const settled = await Promise.allSettled(Object.values(jobs));
+  // SNOTEL only feeds the measured readings, so it gets as long as the forecast takes plus a moment:
+  // when USDA's server hangs (Dec 2026), the page doesn't wait for it
+  const { snotel, ...forecastJobs } = jobs;
+  const late = new Promise((_, no) => { snotel.catch(() => {}); Promise.allSettled(Object.values(forecastJobs)).then(() => setTimeout(() => no(new Error('signal timed out')), 1500)); });
+  forecastJobs.snotel = Promise.race([snotel, late]);
+  const names = Object.keys(forecastJobs);
+  const settled = await Promise.allSettled(Object.values(forecastJobs));
   const out = { at: Date.now(), data: {}, errors: {} };
   settled.forEach((s, i) => s.status === 'fulfilled' ? (out.data[names[i]] = s.value) : (out.errors[names[i]] = String(s.reason?.message || s.reason)));
   if (out.data.afd) out.data.afd = { productText: out.data.afd.productText, issuanceTime: out.data.afd.issuanceTime };
@@ -235,7 +243,7 @@ async function fetchAll(force, resortId = 'alta', onSaved) {
   // count either: the forecast doesn't use it, and USDA's server can be down for hours (Dec 2026),
   // which would otherwise make every open wait out its timeout again. Its readings come back with
   // the next fetch after CACHE_MIN.
-  if (!Object.keys(out.errors).filter(k => k !== 'corrections' && k !== 'snotel').length) {
+  if (!Object.keys(out.errors).filter(k => !OPTIONAL.includes(k)).length) {
     try { localStorage.setItem(cacheKey, JSON.stringify(out)); } catch { /* quota or private mode */ }
   }
   return { ...out, resort: r };
@@ -273,6 +281,11 @@ function build({ data, errors }) {
   const roll = data.corrections?.temperature?.bias || null;
   // Measured snow-to-water ratios (Utah resorts; Palisades Tahoe has none yet and keeps Kuchera)
   const table = calib?.snow_ratio || null;
+  // Hours already measured on Alta's mid-mountain plot (9,662 ft) count what fell, for every model,
+  // ensemble run and NWS alike, so a day under way is what fell so far plus the forecast for the
+  // rest. Open-Meteo's hours and Alta's both end at their time.
+  const measured = {};
+  for (const o of data.report?.hourly || []) if (o.t <= nowKey && o.snow != null && o.water != null) measured[o.t] = o;
 
   // Storm direction per calendar day: speed-weighted mean 700 mb wind across the models that
   // have it (NBM doesn't), the same daily measure the calibration used
@@ -289,6 +302,7 @@ function build({ data, errors }) {
 
   const hours = det.time.map((t, i) => {
     const lead = leadOf(i - nowIdx);
+    const obs = measured[t];
     const weights = weightsAt(calib, lead);
     const sector = flowSector(flowDeg[dateOf(t)]);
     const per = {};
@@ -305,6 +319,7 @@ function build({ data, errors }) {
       if (x.app != null) x.app += bias;
       x.k = factorAt(calib, m.id, lead) * directionAt(calib, m.id, sector);
       x.res = SNOW.hour(x, x.k, table);
+      if (obs && x.res) x.res = { ...x.res, snow: obs.snow, water: obs.water };
       per[m.id] = x;
     }
     const pick = f => Object.fromEntries(MODELS.map(m => [m.id, f(per[m.id])]));
@@ -335,8 +350,8 @@ function build({ data, errors }) {
     // The same hour run TEMP_SPREAD_F warmer and colder, as a share of the blend's snow, applied to
     // the snow shown (the ensemble average from day 5)
     const shifted = dT => SNOW.blend(pick(x => x.res ? SNOW.hour({ ...x, tempF: x.tempF + dT }, x.k, table).snow : null), weights);
-    const kWarm = detSnow > 0.001 ? shifted(TEMP_SPREAD_F) / detSnow : 1;
-    const kCold = detSnow > 0.001 ? shifted(-TEMP_SPREAD_F) / detSnow : 1;
+    const kWarm = !obs && detSnow > 0.001 ? shifted(TEMP_SPREAD_F) / detSnow : 1;
+    const kCold = !obs && detSnow > 0.001 ? shifted(-TEMP_SPREAD_F) / detSnow : 1;
 
     // Ensemble chance of 0.01"+ in the 3 hours centred on this one
     let chance = null;
@@ -354,7 +369,8 @@ function build({ data, errors }) {
     return {
       t, lead, sector, per, snow, water, frac,
       snowWarm: snow == null ? null : snow * kWarm, snowCold: snow == null ? null : snow * kCold,
-      slr: snow > 0.02 ? SNOW.blend(wet, weights) : null,
+      slr: !obs && snow > 0.02 ? SNOW.blend(wet, weights) : null,
+      measured: !!obs,
       tempF: SNOW.blend(pick(x => x.tempF), weights),
       tempRaw: SNOW.blend(pick(x => x.tempRaw), weights),
       app: SNOW.blend(pick(x => x.app), weights),
@@ -366,7 +382,7 @@ function build({ data, errors }) {
       cc: SNOW.blend(pick(x => x.cc), weights),
       fz: SNOW.blend(pick(x => x.fz), weights),
       snowLevel: snowLevel[t] ?? null,
-      nwsSnow: nwsSnow[t] ?? null,
+      nwsSnow: obs ? obs.snow : nwsSnow[t] ?? null,
       chance,
     };
   });
@@ -387,10 +403,11 @@ function build({ data, errors }) {
     eh.time.forEach((t, i) => {
       const day = skiDay(t), per = periodOf(t), lead = leadOf(i - ensNow);
       members.forEach((mb, j) => {
-        const w = mb.p[i], tf = mb.t[i];
+        const obs = measured[t];
+        const w = obs ? obs.water : mb.p[i], tf = mb.t[i];
         if (w == null || tf == null) return;
         const ml = Math.min(lead, mb.ens.maxLead);
-        const s = SNOW.hour({ water: w, tempF: tf + tempBiasAt(calib, roll, mb.ens.parent, ml, t, w >= 0.01) },
+        const s = obs ? obs.snow : SNOW.hour({ water: w, tempF: tf + tempBiasAt(calib, roll, mb.ens.parent, ml, t, w >= 0.01) },
           factorAt(calib, mb.ens.parent, ml) * directionAt(calib, mb.ens.parent, flowSector(flowDeg[dateOf(t)])), table).snow;
         memberDay[j][day] = (memberDay[j][day] || 0) + s;
         memberPeriod[j][per] = (memberPeriod[j][per] || 0) + s;
