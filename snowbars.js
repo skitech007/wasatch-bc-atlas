@@ -54,7 +54,10 @@ function pastDays(raw, b) {
 // it had more, so the forecast's bars never shrink for it. Call fitStrips() after it's on the page:
 // it opens each strip at today.
 const BAR_PX = 104;   // the biggest bar's height
-function next15(b, past = []) {
+function next15(b, past = [], { stacked = false } = {}) {
+  // The day under each column: 'Wed 9' on the forecast page; 'Wed' over '12/9' on the resort cards (stacked)
+  const day = d => stacked ? `${d.date === b.today ? 'Today' : dow(d.date)}<span>${+d.date.slice(5, 7)}/${dom(d.date)}</span>`
+    : d.date === b.today ? 'Today' : `${dow(d.date)} <span>${dom(d.date)}</span>`;
   const per = d => [b.periods.find(p => !p.isDay && p.date === addDays(d.date, -1)), b.periods.find(p => p.isDay && p.date === d.date)];
   const max = Math.max(2, ...b.days.flatMap(d => { const ps = per(d); return ps[0] || ps[1] ? ps.map(p => p?.snow || 0) : [d.snow || 0]; }));
   const val = v => v >= 0.5 ? `${Math.round(v)}"` : v > 0.05 ? 'T' : '0';
@@ -69,14 +72,14 @@ function next15(b, past = []) {
     const v = d.snow, tot = v == null ? '–' : val(v);
     return `<div class="tl-col past${i === 5 || i === 10 ? ' wk' : ''}${v == null || v < 0.5 ? ' dry' : ''}" role="group" aria-label="${dow(d.date)} ${dom(d.date)}: ${tot}">
       <div class="tl-plot"><b class="tl-tot${(v ?? 0) >= POWDER_IN - 0.5 ? ' c-pow' : ''}">${tot}</b><div class="tl-bars">${v == null ? bar(null) : bar({ snow: v }, '', pastMax)}</div></div>
-      <div class="tl-day">${dow(d.date)} <span>${dom(d.date)}</span></div>
+      <div class="tl-day">${day(d)}</div>
     </div>`;
   }).join('');
   return `<div class="st-scroll nx-scroll${past.length ? ' has-past' : ''}"><div class="tl nx-days">${fell}${b.days.map((d, i) => {
     const [n, dy] = per(d), v = d.snow ?? 0, tot = d.snow == null ? '–' : val(v);
     return `<div class="tl-col${i === 5 || i === 10 ? ' wk' : ''}${i === 0 && past.length ? ' now' : ''}${v < 0.5 ? ' dry' : ''}${v >= POWDER_IN - 0.5 ? ' pow' : ''}" role="group" aria-label="${dow(d.date)} ${dom(d.date)}: ${tot}">
       <div class="tl-plot"><b class="tl-tot${v >= POWDER_IN - 0.5 ? ' c-pow' : ''}">${tot}</b><div class="tl-bars">${n || dy ? bar(n, 'moon') + bar(dy, 'sun') : bar(d, '')}</div></div>
-      <div class="tl-day">${d.date === b.today ? 'Today' : `${dow(d.date)} <span>${dom(d.date)}</span>`}</div>
+      <div class="tl-day">${day(d)}</div>
     </div>`;
   }).join('')}</div></div>`;
 }

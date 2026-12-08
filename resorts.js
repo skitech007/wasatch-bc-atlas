@@ -24,7 +24,7 @@ function cardBody(r) {
   const x = got[r.id];
   if (!x) return '<div class="rc-wait" aria-busy="true"><div class="skeleton" style="height:200px"></div></div>';
   if (x.error) return `<div class="banner warn rc-wait">${ICON.alert}<div><b>Forecast unavailable</b>${esc(x.error)}</div></div>`;
-  return next15(x.b, pastDays(x.raw, x.b));
+  return next15(x.b, pastDays(x.raw, x.b), { stacked: true });
 }
 const powSoon = r => got[r.id]?.b?.days.slice(0, 5).some(d => (d.snow ?? 0) >= POWDER_IN - 0.5);
 
