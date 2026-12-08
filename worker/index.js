@@ -397,7 +397,7 @@ async function edgeCached(request, path, maxAge, make) {
 // Alta's snow report, from the data alta.com/weather builds its page from (window.Alta): snow in the
 // last 12 and 24 h, storm total, base depth and season total, the temperatures and wind at report
 // time (base 8,560 ft, mid 9,662 ft, top of Collins 10,443 ft), Alta's road status, lifts and runs
-// open, its daily snow history (new snow and water per day), and the mid-mountain plot's last day
+// open, its daily snow history (new snow and water per day, the last 17 days), and the mid-mountain plot's last day
 // hour by hour (new snow and water in each hour, ending at t, Alta's local time)
 const ALTA_WEATHER = 'https://www.alta.com/weather';
 async function altaReport() {
@@ -419,7 +419,7 @@ async function altaReport() {
     sky: c.sky_cover || null,
     road: road ? { status: road.status || null, message: road.message ? String(road.message).replace(/<[^>]+>/g, '') : null } : null,
     lifts: A.operations?.lifts || null, runs: A.operations?.runs || null,
-    history: (A.weather?.snowfall?.history || []).slice(-15).map(h => ({ date: h.reported_at, snow: num(h.new_snow), water: num(h.new_water) })),
+    history: (A.weather?.snowfall?.history || []).slice(-17).map(h => ({ date: h.reported_at, snow: num(h.new_snow), water: num(h.new_water) })),
     hourly: (A.weather?.observation?.weather || []).filter(o => o.location?.slug === 'mid_mountain' && /^\d{4}-\d\d-\d\d \d\d:00/.test(o.dated_at || ''))
       .map(o => ({ t: o.dated_at.slice(0, 16).replace(' ', 'T'), snow: num(o.snow), water: num(o.water), temp: num(o.temperature) })),
     url: ALTA_WEATHER,

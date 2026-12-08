@@ -1,4 +1,4 @@
-// Next 15 days (full on a resort's page, folded on the resorts list), the snow colours (blue snow,
+// Next 15 days (a resort's page and the resorts list), the snow colours (blue snow,
 // purple snow/rain mix, green rain, orange for a 6"+ day) and the weather glyphs. Days and 12-hour
 // periods come from build() in forecast-data.js.
 
@@ -34,42 +34,69 @@ function rangeText(d) {
   return d.snow == null ? '–' : `${Math.round(d.snow)}"`;
 }
 
-// Next 15 days on a resort's page: every ski day (6 pm to 6 pm) as a column you swipe sideways, its
-// total on top of the night before (moon) and the day (sun) as bars, all on one scale. A day the
-// 12-hour periods don't reach (past ~7 days) gets one bar. Call fitStrips() after it's on the page.
+// What fell on each of the PAST_DAYS ski days before today, oldest first: Alta's mid-mountain plot
+// (its report's daily rows), elsewhere the resort's SNOTEL depth gain, as on What fell. snow is null
+// where there's no reading; an empty list when there are none at all.
+const PAST_DAYS = 15;
+function pastDays(raw, b) {
+  const fell = {};
+  const plot = raw?.data?.report?.history;
+  if (plot?.length) for (const h of plot) fell[h.date] = h.snow;
+  else for (const d of globalThis.snotelDaily?.(raw?.data?.snotel) || []) fell[d.date] = d.change == null ? null : Math.max(0, d.change);
+  const days = Array.from({ length: PAST_DAYS }, (_, i) => { const date = addDays(b.today, i - PAST_DAYS); return { date, snow: fell[date] ?? null }; });
+  return days.some(d => d.snow != null) ? days : [];
+}
+
+// Next 15 days on a resort's page and the resorts list: every ski day (6 pm to 6 pm) as a column you
+// swipe sideways, its total on top of the night before (moon) and the day (sun) as bars, all on one
+// scale. A day the 12-hour periods don't reach (past ~7 days) gets one bar. What fell before today
+// (pastDays) sits off screen to the left, one muted bar a day; it shares the forecast's scale unless
+// it had more, so the forecast's bars never shrink for it. Call fitStrips() after it's on the page:
+// it opens each strip at today.
 const BAR_PX = 104;   // the biggest bar's height
-function next15(b) {
+function next15(b, past = []) {
   const per = d => [b.periods.find(p => !p.isDay && p.date === addDays(d.date, -1)), b.periods.find(p => p.isDay && p.date === d.date)];
   const max = Math.max(2, ...b.days.flatMap(d => { const ps = per(d); return ps[0] || ps[1] ? ps.map(p => p?.snow || 0) : [d.snow || 0]; }));
   const val = v => v >= 0.5 ? `${Math.round(v)}"` : v > 0.05 ? 'T' : '0';
-  const bar = (p, icon) => {
+  const bar = (p, icon, scale = max) => {
     if (!p) return '<div class="tl-bar"></div>';
     const v = p.snow || 0, rain = precipType(p) === 'rain' && (p.water || 0) >= 0.01, wet = v >= 0.5 || rain;
     const lab = icon ? `<span class="${wet ? '' : 'zero'}">${ICON[icon]}${wet ? (rain && v < 0.5 ? 'R' : val(v)) : ''}</span>` : '';
-    return `<div class="tl-bar ${icon || 'one'}">${lab}<i class="t-${rain ? 'rain' : snowClass(p)}" style="height:${Math.max(3, Math.round(BAR_PX * (rain ? Math.max(v, 0.3) : v) / max))}px"></i></div>`;
+    return `<div class="tl-bar ${icon || 'one'}">${lab}<i class="t-${rain ? 'rain' : snowClass(p)}" style="height:${Math.max(3, Math.round(BAR_PX * (rain ? Math.max(v, 0.3) : v) / scale))}px"></i></div>`;
   };
-  return `<div class="st-scroll nx-scroll"><div class="tl nx-days">${b.days.map((d, i) => {
+  const pastMax = Math.max(max, ...past.map(d => d.snow || 0));
+  const fell = past.map((d, i) => {
+    const v = d.snow, tot = v == null ? '–' : val(v);
+    return `<div class="tl-col past${i === 5 || i === 10 ? ' wk' : ''}${v == null || v < 0.5 ? ' dry' : ''}" role="group" aria-label="${dow(d.date)} ${dom(d.date)}: ${tot}">
+      <div class="tl-plot"><b class="tl-tot${(v ?? 0) >= POWDER_IN - 0.5 ? ' c-pow' : ''}">${tot}</b><div class="tl-bars">${v == null ? bar(null) : bar({ snow: v }, '', pastMax)}</div></div>
+      <div class="tl-day">${dow(d.date)} <span>${dom(d.date)}</span></div>
+    </div>`;
+  }).join('');
+  return `<div class="st-scroll nx-scroll${past.length ? ' has-past' : ''}"><div class="tl nx-days">${fell}${b.days.map((d, i) => {
     const [n, dy] = per(d), v = d.snow ?? 0, tot = d.snow == null ? '–' : val(v);
-    return `<div class="tl-col${i === 5 || i === 10 ? ' wk' : ''}${v < 0.5 ? ' dry' : ''}" role="group" aria-label="${dow(d.date)} ${dom(d.date)}: ${tot}">
+    return `<div class="tl-col${i === 5 || i === 10 ? ' wk' : ''}${i === 0 && past.length ? ' now' : ''}${v < 0.5 ? ' dry' : ''}${v >= POWDER_IN - 0.5 ? ' pow' : ''}" role="group" aria-label="${dow(d.date)} ${dom(d.date)}: ${tot}">
       <div class="tl-plot"><b class="tl-tot${v >= POWDER_IN - 0.5 ? ' c-pow' : ''}">${tot}</b><div class="tl-bars">${n || dy ? bar(n, 'moon') + bar(dy, 'sun') : bar(d, '')}</div></div>
       <div class="tl-day">${d.date === b.today ? 'Today' : `${dow(d.date)} <span>${dom(d.date)}</span>`}</div>
     </div>`;
   }).join('')}</div></div>`;
 }
-// The same 15 days folded for the resorts list: one bar per ski day with its inches on top and the
-// weekday's letter under it, all 15 across so nothing needs swiping
-const MINI_PX = 44;
-function miniDays(b) {
-  const max = Math.max(4, ...b.days.map(d => d.snow || 0));
-  return `<div class="mini" aria-hidden="true">${b.days.map((d, i) => {
-    const v = d.snow ?? 0, rain = precipType(d) === 'rain' && (d.water || 0) >= 0.01;
-    const h = Math.max(2, Math.round(MINI_PX * (rain ? Math.max(v, 0.3) : v) / max));
-    return `<div class="mini-d${i === 5 || i === 10 ? ' wk' : ''}${d.date === b.today ? ' now' : ''}"><b class="${v >= POWDER_IN - 0.5 ? 'c-pow' : ''}">${v >= 0.5 ? Math.round(v) : ''}</b><i class="t-${rain ? 'rain' : v >= 0.5 ? snowClass(d) : 'none'}" style="height:${h}px"></i><span>${dow(d.date)[0]}</span></div>`;
-  }).join('')}</div>`;
+// Fade a strip's edges while there are more days off screen to swipe to. A strip with past days opens
+// at today the first time it's fitted (data-at keeps a position a redraw should go back to)
+const fitStrip = s => {
+  s.classList.toggle('at-end', s.scrollLeft + s.clientWidth >= s.scrollWidth - 4);
+  s.classList.toggle('at-start', s.scrollLeft <= 4);
+};
+function openAtToday(s) {
+  const now = s.querySelector('.tl-col.now');
+  if (!now || s.dataset.opened) return;
+  s.dataset.opened = '1';
+  const target = now.getBoundingClientRect().left - s.getBoundingClientRect().left + s.scrollLeft - parseFloat(getComputedStyle(s).paddingLeft);
+  // On a screen wider than the forecast, room after the last day so today can still sit at the left
+  const short = target - (s.scrollWidth - s.clientWidth);
+  if (short > 0) Object.assign(s.firstElementChild.style, { width: 'max-content', paddingRight: `${Math.ceil(short)}px` });
+  s.scrollLeft = s.dataset.at != null ? +s.dataset.at : target;
 }
-// Fade a strip's right edge while there are more days off screen to swipe to
-const fitStrip = s => s.classList.toggle('at-end', s.scrollLeft + s.clientWidth >= s.scrollWidth - 4);
-const fitStrips = () => document.querySelectorAll('.st-scroll').forEach(fitStrip);
+const fitStrips = () => document.querySelectorAll('.st-scroll').forEach(s => { openAtToday(s); fitStrip(s); });
 document.addEventListener('scroll', ev => { if (ev.target.classList?.contains('st-scroll')) fitStrip(ev.target); }, true);
 addEventListener('resize', fitStrips);
 

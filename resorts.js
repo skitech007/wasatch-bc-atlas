@@ -1,5 +1,7 @@
-// Resorts list: one short card per resort, like a favourites page, each with its next 15 days folded into
-// one row (snowbars.js). Starred resorts sort to the top; each card opens that resort's full forecast
+// Resorts list: one card per resort, like a favourites page, each with the same next 15 days as its
+// forecast page (snowbars.js), what fell before today off to the left, and its mountains in shaded
+// relief behind (img/relief, tools/resort_relief.py). A card with a 6"+ day in the next 5 glows orange
+// and its 6"+ days snow. Starred resorts sort to the top; each card opens that resort's full forecast
 // (forecast?r=<id>). Data and maths come from forecast-data.js.
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -20,17 +22,21 @@ const shortDate = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { 
 
 function cardBody(r) {
   const x = got[r.id];
-  if (!x) return '<div class="rc-wait" aria-busy="true"><div class="skeleton" style="height:76px"></div></div>';
+  if (!x) return '<div class="rc-wait" aria-busy="true"><div class="skeleton" style="height:200px"></div></div>';
   if (x.error) return `<div class="banner warn rc-wait">${ICON.alert}<div><b>Forecast unavailable</b>${esc(x.error)}</div></div>`;
-  return miniDays(x.b);
+  return next15(x.b, pastDays(x.raw, x.b));
 }
+const powSoon = r => got[r.id]?.b?.days.slice(0, 5).some(d => (d.snow ?? 0) >= POWDER_IN - 0.5);
 
 function render() {
   const f = favs(), today = localKey(new Date()).slice(0, 10);
+  // A card redrawn when its forecast arrives keeps where its strip was swiped to
+  const at = {};
+  $('list').querySelectorAll('.st-scroll.has-past[data-opened]').forEach(s => { at[s.closest('.rcard').dataset.id] = s.scrollLeft; });
   $('list').innerHTML = order().map(r => {
     const star = f.includes(r.id);
     const opening = !r.opening ? 'Opening TBA' : r.opening > today ? `Opens ${shortDate(r.opening)}` : '';
-    return `<article class="rcard nx" data-id="${r.id}">
+    return `<article class="rcard nx${powSoon(r) ? ' pow' : ''}" data-id="${r.id}" style="--relief:url('img/relief/${r.id}.jpg')">
       <a class="rc-link" href="forecast?r=${r.id}" aria-label="${esc(r.name)} full forecast"></a>
       <header>
         ${resortBadge(r)}
@@ -40,6 +46,8 @@ function render() {
       ${cardBody(r)}
     </article>`;
   }).join('');
+  $('list').querySelectorAll('.st-scroll.has-past').forEach(s => { const v = at[s.closest('.rcard').dataset.id]; if (v != null) s.dataset.at = v; });
+  fitStrips();
 }
 
 async function load(force) {
@@ -62,6 +70,9 @@ async function load(force) {
 }
 
 $('list').addEventListener('click', ev => {
+  // The strip sits above the card's link so it can be swiped; a tap on it opens the forecast too
+  const strip = ev.target.closest('.st-scroll');
+  if (strip) { location.href = `forecast?r=${strip.closest('.rcard').dataset.id}`; return; }
   const btn = ev.target.closest('[data-star]');
   if (!btn) return;
   const id = btn.dataset.star, f = favs();

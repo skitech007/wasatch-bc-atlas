@@ -16,8 +16,8 @@ const chanceBg = c => c == null || c < 5 ? '' : `background: color-mix(in oklab,
 
 // ---------- renderers ----------
 // Next 15 days (snowbars.js)
-function renderSummary(b) {
-  $('summary').innerHTML = next15(b);
+function renderSummary(b, res) {
+  $('summary').innerHTML = next15(b, pastDays(res, b));
   $('legend').innerHTML = snowLegend();
   fitStrips();
 }
@@ -521,7 +521,7 @@ async function load(force) {
     if (!R) { R = await resortById(RESORT_ID); renderHeader(); loadExtras(); }
     const show = res => {
       const b = build(res);
-      renderSummary(b); renderPeriods(b); renderHourly(b); renderModels(b);
+      renderSummary(b, res); renderPeriods(b); renderHourly(b); renderModels(b);
       renderObserved(res.data); renderNws(res.data);
       const errs = Object.entries(res.errors);
       const when = new Date(res.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
