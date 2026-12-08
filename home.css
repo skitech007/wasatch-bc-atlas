@@ -1,8 +1,9 @@
-/* Home: the launcher. Three tiles, one per section, filling the screen. Builds on app.css. */
+/* Home: the launcher. Two tiles, Resorts and Backcountry, filling the screen, and Forecast Accuracy as a
+   small radar in the corner. Builds on app.css. */
 .home { min-height: 100dvh; overflow-x: hidden; }
 .launch {
   min-height: 100dvh; max-width: 760px; margin: 0 auto; box-sizing: border-box;
-  display: grid; grid-template-rows: repeat(3, minmax(150px, 1fr)); gap: 14px;
+  display: grid; grid-template-rows: repeat(2, minmax(150px, 1fr)) auto; gap: 14px;
   padding: calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 14px);
 }
 .tile {
@@ -13,7 +14,6 @@
   animation: tile-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 .tile:nth-child(2) { animation-delay: 0.07s; }
-.tile:nth-child(3) { animation-delay: 0.14s; }
 .tile:hover { box-shadow: 0 26px 60px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.28); }
 .tile:active { transform: scale(0.975); }
 .tile:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
@@ -22,7 +22,6 @@
 
 .tile.resorts { background: radial-gradient(120% 95% at 100% 0%, rgba(125, 200, 255, 0.85) 0%, rgba(125, 200, 255, 0) 55%), linear-gradient(155deg, #0a2f63 0%, #1458b8 55%, #2a8be8 100%); }
 .tile.backcountry { background: radial-gradient(120% 95% at 100% 0%, rgba(120, 236, 190, 0.8) 0%, rgba(120, 236, 190, 0) 55%), linear-gradient(155deg, #04352a 0%, #0a7352 55%, #17a673 100%); }
-.tile.accuracy { background: radial-gradient(90% 70% at 85% 10%, rgba(60, 242, 255, 0.28) 0%, rgba(60, 242, 255, 0) 60%), linear-gradient(175deg, #04021a 0%, #120845 45%, #2a0f6e 100%); box-shadow: 0 22px 50px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(60, 242, 255, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.18); }
 
 /* the Wasatch skyline, two layers, along the bottom of each tile */
 .ridge { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 68%; z-index: -1; }
@@ -58,34 +57,34 @@
 .tile-title { flex: 1; min-width: 0; font-family: var(--font-display); font-size: clamp(30px, 8.6vw, 44px); font-weight: 800; line-height: 1.02; letter-spacing: -0.035em; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.25); }
 .go { flex: 0 0 46px; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.2); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3); }
 .go svg { width: 22px; height: 22px; stroke-width: 2.6; }
-.tile svg:not(.ridge):not(.fx) { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-
-/* Forecast Accuracy: a neon grid running to the horizon, wireframe peaks, a radar sweep, a forecast
-   line with observed points on it, and a scan line passing over */
-.fx { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
-.fx-floor path { fill: none; stroke-width: 0.7; }
-.fx-floor { animation: fx-pulse 4s ease-in-out infinite; }
-.fx-peaks { fill: none; stroke: #3cf2ff; stroke-width: 1.4; stroke-linejoin: round; }
-.fx-peaks2 { fill: rgba(4, 2, 26, 0.55); stroke: rgba(181, 107, 255, 0.7); stroke-width: 0.8; stroke-linejoin: round; }
-.fx-radar circle, .fx-radar > path:not(.fx-beam) { fill: none; stroke: rgba(60, 242, 255, 0.32); stroke-width: 0.7; }
-.fx-beam { transform-origin: 0 0; animation: fx-spin 5s linear infinite; }
-.fx-fc { fill: none; stroke: #ff4fd8; stroke-width: 1.6; stroke-dasharray: 5 4; stroke-linecap: round; animation: fx-dash 3s linear infinite; }
-.fx-obs circle { fill: #3cf2ff; }
-.fx-scan { fill: rgba(60, 242, 255, 0.35); animation: fx-scan 6s cubic-bezier(0.5, 0, 0.5, 1) infinite; }
-.tile.accuracy .glyph { background: rgba(60, 242, 255, 0.14); box-shadow: inset 0 0 0 1px rgba(60, 242, 255, 0.45), 0 0 18px rgba(60, 242, 255, 0.35); color: #aef8ff; }
-.tile.accuracy .tile-title { text-shadow: 0 0 22px rgba(60, 242, 255, 0.45), 0 2px 18px rgba(0, 0, 0, 0.4); }
-@keyframes fx-spin { to { transform: rotate(360deg); } }
-@keyframes fx-dash { to { stroke-dashoffset: -18; } }
-@keyframes fx-scan { 0% { transform: translateY(-4px); opacity: 0; } 10% { opacity: 1; } 90% { opacity: 1; } 100% { transform: translateY(200px); opacity: 0; } }
-@keyframes fx-pulse { 50% { opacity: 0.7; } }
-@media (prefers-reduced-motion: reduce) { .fx-beam, .fx-fc, .fx-scan, .fx-floor { animation: none; } .fx-scan { display: none; } }
+.tile svg:not(.ridge) { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* each tile's title turns into its page's title on the way in */
 .tile.resorts .tile-title { view-transition-name: title-resorts; }
 .tile.backcountry .tile-title { view-transition-name: title-backcountry; }
-.tile.accuracy .tile-title { view-transition-name: title-accuracy; }
 
 @media (min-width: 820px) and (min-aspect-ratio: 4/3) {
-  .launch { max-width: 1180px; grid-template-rows: none; grid-template-columns: repeat(3, 1fr); align-content: center; min-height: 100dvh; }
-  .tile { min-height: min(72dvh, 560px); }
+  .launch { max-width: 1180px; grid-template-rows: none; grid-template-columns: repeat(2, 1fr); align-content: center; min-height: 100dvh; }
+  .tile { min-height: min(68dvh, 560px); }
+  .radar-link { grid-column: 1 / -1; }
 }
+
+/* Forecast Accuracy: a small glass radar in the corner, like the tiles' round buttons, its beam sweeping */
+.radar-link {
+  position: relative; justify-self: end; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; overflow: hidden;
+  color: #cfe8ff; -webkit-tap-highlight-color: transparent;
+  background: radial-gradient(circle, rgba(108, 182, 255, 0.16), rgba(108, 182, 255, 0.04) 70%), rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), inset 0 0 0 1px rgba(108, 182, 255, 0.35), 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 18px rgba(108, 182, 255, 0.25);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: tile-in 0.7s 0.14s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.radar-link::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(from 0deg, rgba(108, 182, 255, 0) 0deg 270deg, rgba(108, 182, 255, 0.55) 358deg, rgba(190, 228, 255, 0.9) 360deg); animation: radar-sweep 4s linear infinite; }
+.radar-link svg { position: relative; width: 44px; height: 44px; fill: none; stroke: currentColor; stroke-width: 1.1; stroke-opacity: 0.55; }
+.radar-link .blip { fill: #bfe6ff; stroke: none; animation: radar-blip 4s linear infinite; }
+.radar-link:active { transform: scale(0.94); }
+.radar-link:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+@keyframes radar-sweep { to { transform: rotate(360deg); } }
+@keyframes radar-blip { 0%, 9.5% { opacity: 0.15; } 10.5% { opacity: 1; } 50%, 100% { opacity: 0.15; } }   /* lights as the beam passes it (36° round) */
+@media (prefers-reduced-motion: reduce) { .radar-link, .radar-link::before, .radar-link .blip { animation: none; } }

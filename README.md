@@ -12,7 +12,7 @@ Then open http://localhost:8080.
 
 ## Files
 
-- `index.html`, `home.css`: home screen, three tiles: Resorts, Backcountry, Forecast Accuracy. Every other page has a tab bar with Home and the same three (`theme.js`; the Backcountry map hides it and has the same links in its menu); a tab or back arrow for the page you're on scrolls to the top, and one for the page you just came from steps back to it rather than stacking another copy. Pages cross-fade where the browser supports view transitions
+- `index.html`, `home.css`: home screen, two tiles (Resorts, Backcountry) and a small radar button in the corner for Forecast Accuracy. Every other page has a tab bar with Home and the same three (`theme.js`; the Backcountry map hides it and has the same links in its menu); a tab or back arrow for the page you're on scrolls to the top, and one for the page you just came from steps back to it rather than stacking another copy. Pages cross-fade where the browser supports view transitions
 - `resorts.html`, `resorts.css`, `resorts.js`: the resorts as cards, each with the same next 15 days as its forecast page (swipe back for the last 15) and opening day, over its mountains in shaded relief; a card with a 6"+ day in the next 5 glows orange and its 6"+ days snow. Starred ones sort first, each opens its forecast
 - `img/relief/`: the shaded-relief pictures behind the resort cards, from `tools/resort_relief.py`
 - `snowbars.js`: the Next 15 days, on a forecast page and the resorts list (each ski day's total on top of a night and a day bar; what fell on the 15 days before off to the left, one muted bar a day, the strip opening at today), the snow colours (snow, mix, rain, 6"+ day) and the weather glyphs
