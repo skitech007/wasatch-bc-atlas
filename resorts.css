@@ -25,6 +25,7 @@
 .rcard > header, .rcard > .rc-wait { position: relative; }
 /* the strip sits above the card's link so it can be swiped (resorts.js opens the forecast on a tap) */
 .rcard .st-scroll { position: relative; z-index: 2; cursor: pointer; }
+.rcard .tl-day { text-align: center; }
 .rcard .tl-day span { display: block; margin-top: 1px; }
 /* a 6"+ day in the next 5: the card glows orange, and each 6"+ day's column snows */
 .rcard.nx.pow { --sc: var(--c-pow); }
