@@ -23,11 +23,18 @@ const UAC_UPLOADS = 'UUUWI0rsRTgGKvqFVETvyOsA';
 const risk = { avy: null, avyErr: null, fc: null };
 
 // Alta forecast, shared with the route checks (Plan tab)
+// (also the Alta marker on the map). With no signal it's the last saved forecast (up to SAVED_MAX_H old).
 let fcPromise = null;
 function altaForecast() {
-  fcPromise ||= fetchAll(false).then(raw => ({ raw, b: build(raw) })).catch(e => { fcPromise = null; throw e; });
+  let saved = null;
+  const use = raw => { try { return { raw, b: build(raw) }; } catch (e) { if (saved && raw !== saved) return use(saved); throw e; } };
+  fcPromise ||= fetchAll(false, 'alta', s => { saved = s; })
+    .catch(e => { if (saved) return saved; throw e; })
+    .then(use)
+    .catch(e => { fcPromise = null; throw e; });
   return fcPromise;
 }
+globalThis.altaForecast = altaForecast;
 async function altaToday() {
   try {
     const { b } = await altaForecast();
@@ -53,7 +60,9 @@ const compass8 = deg => deg == null ? '' : ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W'
 const chipStyle = lvl => { const g = DANGER[lvl]; return g ? `background:${g.color};color:${g.ink}${g.border ? `;box-shadow:inset 0 0 0 2px ${g.border}` : ''}` : ''; };
 
 async function loadRisk() {
-  risk.avy = null; risk.avyErr = null;
+  // The last saved rating draws at once, and stays when there's no signal to fetch today's
+  risk.avy = savedAvalanche(); risk.avyErr = null;
+  if (risk.avy) paintButton();
   try { risk.avy = await fetchAvalanche(); } catch (e) { risk.avyErr = e.message; }
   try { risk.fc = await altaForecast(); } catch { risk.fc = null; }
   paintButton();
@@ -63,6 +72,7 @@ async function loadRisk() {
 function paintButton() {
   const el = $r('avy-level');
   const lvl = risk.avy?.zone?.level;
+  el.classList.toggle('stale', avyExpired(risk.avy));
   if (DANGER[lvl]) { el.textContent = `${lvl} ${DANGER[lvl].name}`; el.style.cssText = chipStyle(lvl); }
   else { el.textContent = risk.avyErr ? 'Offline' : 'No rating'; el.style.cssText = ''; }
 }
@@ -70,10 +80,18 @@ function paintButton() {
 function renderRisk() {
   const body = $r('avy-body');
   if (!body || $r('avy-sheet').hidden) return;
-  const z = risk.avy?.zone, lvl = z?.level, g = DANGER[lvl];
+  const z = risk.avy?.zone, lvl = z?.level, g = DANGER[lvl], old = avyExpired(risk.avy);
   let h = g
-    ? `<div class="avy-hero" style="${chipStyle(lvl)}"><span class="avy-num">${lvl}</span><span class="avy-name">${g.name}</span><span class="avy-adv">${TRAVEL_ADVICE[lvl]}</span></div>`
+    ? `<div class="avy-hero${old ? ' stale' : ''}" style="${chipStyle(lvl)}"><span class="avy-num">${lvl}</span><span class="avy-name">${g.name}</span><span class="avy-adv">${TRAVEL_ADVICE[lvl]}</span></div>`
     : `<div class="avy-hero none"><span class="avy-num">–</span><span class="avy-name">${risk.avyErr ? 'Offline' : 'No rating'}</span><span class="avy-adv">Salt Lake zone</span></div>`;
+  // a saved copy (no signal): when it was saved, or the day it was for once that's over
+  const at = risk.avy?.savedAt;
+  if (at && g) {
+    const t = new Date(at), today = new Date().toDateString() === t.toDateString();
+    const when = `${today ? '' : t.toLocaleDateString([], { weekday: 'short' }) + ' '}${t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    const day = z.start ? new Date(Date.parse(/[Z+]/.test(z.start.slice(10)) ? z.start : z.start + 'Z')).toLocaleDateString([], { weekday: 'short' }) : '';
+    h += `<div class="avy-saved${old ? ' old' : ''}">${ICON.wifiOff}<b>${old ? `${day}'s rating · expired` : `Saved ${when}`}</b></div>`;
+  }
   if (z?.warning) h += `<div class="avy-warn">${ICON.alert}<b>Avalanche warning</b></div>`;
 
   const hist = (risk.avy?.history || []).slice(-7);
@@ -106,6 +124,13 @@ function renderRisk() {
 function loadVideos() {
   const box = $r('uac-yt');
   if (!box || box.firstChild) return;
+  // No signal: no player (it would be a blank box) until the signal's back
+  const sec = box.closest('.avy-video');
+  if (navigator.onLine === false) {
+    sec.hidden = true;
+    if (!sec.dataset.wait) { sec.dataset.wait = '1'; addEventListener('online', () => { delete sec.dataset.wait; sec.hidden = false; loadVideos(); }, { once: true }); }
+    return;
+  }
   const f = document.createElement('iframe');
   f.src = `https://www.youtube-nocookie.com/embed/videoseries?list=${UAC_UPLOADS}&playsinline=1&rel=0`;
   f.title = 'Utah Avalanche Center videos';

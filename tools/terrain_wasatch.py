@@ -27,6 +27,7 @@ Elevation: AWS Terrain Tiles (Terrarium), USGS 3DEP in the US, zoom 13 (~11 m ce
 
 Run:  python3 -m venv .venv && .venv/bin/pip install -r tools/requirements.txt
       .venv/bin/python -I tools/terrain_wasatch.py [--no-streams]
+After a run that changes tiles/, bump TERRAIN in sw.js: phones keep these tiles across deploys.
 """
 import io
 import json

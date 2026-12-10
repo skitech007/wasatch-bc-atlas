@@ -370,7 +370,6 @@ svg.ic { width: 1em; height: 1em; vertical-align: -0.15em; fill: none; stroke: c
 .offline-bar[hidden] { display: none; }
 .offline-bar i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
 body[data-sec] .offline-bar { bottom: calc(var(--nav-space) + 8px); }
-.bc .offline-bar { bottom: auto; top: calc(env(safe-area-inset-top) + 64px); }
 
 /* footnote */
 .foot { font-size: var(--fs-xs); color: var(--muted); line-height: 1.5; }

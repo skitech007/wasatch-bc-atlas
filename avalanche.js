@@ -19,6 +19,7 @@ const FLAGS = {
   windMph: 15,        // Avalanche Canada glossary, "wind transport": 25–40 km/h builds wind slabs best
 };
 
+const AVY_SAVED_H = 72;   // a saved copy older than this isn't shown
 async function fetchAvalanche(asOf) {
   const key = 'avy-v1' + (asOf || '');
   try {
@@ -32,6 +33,17 @@ async function fetchAvalanche(asOf) {
   try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), data })); } catch { /* quota */ }
   return data;
 }
+// The last copy fetchAvalanche saved (up to AVY_SAVED_H old), marked with when: drawn at once, and kept
+// when there's no signal to fetch a new one
+function savedAvalanche(asOf) {
+  try {
+    const c = JSON.parse(localStorage.getItem('avy-v1' + (asOf || '')));
+    if (c?.data && Date.now() - c.at < AVY_SAVED_H * 3600e3) return { ...c.data, savedAt: c.at };
+  } catch { /* storage unavailable */ }
+  return null;
+}
+// Past the end of the day it was issued for (avalanche.org's end_date, UTC)
+const avyExpired = a => !!a?.zone?.end && Date.now() > Date.parse(/[Z+]|-\d\d:\d\d$/.test(a.zone.end.slice(10)) ? a.zone.end : a.zone.end + 'Z');
 
 // Wind blowing FROM `deg` loads the slopes facing the same way it blows TO (the lee side)
 function leeAspects(deg) {
@@ -57,4 +69,4 @@ function snotelDaily(snotel) {
   });
 }
 
-Object.assign(globalThis, { DANGER, UAC_SALT_LAKE, FLAGS, fetchAvalanche, leeAspects, snotelDaily });
+Object.assign(globalThis, { DANGER, UAC_SALT_LAKE, FLAGS, fetchAvalanche, savedAvalanche, avyExpired, leeAspects, snotelDaily });

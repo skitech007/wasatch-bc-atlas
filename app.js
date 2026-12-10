@@ -945,6 +945,7 @@ function offlineTiles(p, f) {
 async function saveOffline(btn, p, f) {
   const label = btn.querySelector('span');
   if (!navigator.serviceWorker?.controller) { label.textContent = 'Reload once, then save'; return; }
+  navigator.storage?.persist?.().catch(() => {});   // ask the browser not to clear saved maps when space runs low
   const urls = offlineTiles(p, f);
   let done = 0, bad = 0, i = 0;
   btn.disabled = true;
@@ -1214,7 +1215,7 @@ async function loadAltaSnow() {
   marker.innerHTML = '<b class="am-mono">AL</b><span>Alta</span>';
   new maplibregl.Marker({ element: marker, anchor: 'bottom' }).setLngLat([POINT.lon, POINT.lat]).addTo(map);
   try {
-    const b = build(await fetchAll(false));
+    const { b } = await altaForecast();
     const max = Math.max(4, ...b.days.map(d => d.snow || 0));
     const tot = (a, z) => Math.round(b.days.slice(a, z).reduce((s, d) => s + (d.snow || 0), 0));
     const next5 = tot(0, 5);
