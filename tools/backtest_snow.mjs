@@ -17,6 +17,7 @@
 // (first and last morning; needs the co-op's numbers for two days after the last)
 
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -36,10 +37,13 @@ const { MODELS, POINT, ATWATER, TZ, build, leadOf, dateOf, addDays, rollingTempB
 const calib = JSON.parse(fs.readFileSync(path.join(root, 'data/alta_calibration.json'), 'utf8'));
 const ids = MODELS.map(m => m.id);
 
+// BT_CACHE=<dir> keeps each reply on disk, so trial variants rerun without refetching
 async function get(url) {
+  const cache = process.env.BT_CACHE && path.join(process.env.BT_CACHE, createHash('sha1').update(url).digest('hex') + '.json');
+  if (cache && fs.existsSync(cache)) return JSON.parse(fs.readFileSync(cache, 'utf8'));
   for (let i = 0; ; i++) {
     const r = await fetch(url, { headers: { 'User-Agent': 'wasatch-bc-atlas' } });
-    if (r.ok) return r.json();
+    if (r.ok) { const j = await r.json(); if (cache) { fs.mkdirSync(process.env.BT_CACHE, { recursive: true }); fs.writeFileSync(cache, JSON.stringify(j)); } return j; }
     if (i >= 2) throw new Error(`${r.status} ${url}`);
     await new Promise(res => setTimeout(res, 5000));
   }
@@ -109,6 +113,11 @@ for (const spec of (process.env.ALT_RATIOS || '').split(',').filter(Boolean)) {
   const [name, sh, fa] = spec.split(':');
   variants[name] = { ...calib, snow_ratio: { ...snow_ratio, knots: snow_ratio.knots.map(([t, r]) => [t + +sh, r * +fa]) } };
 }
+// Trial calibrations: CALIBS="name:path,..." adds each file as a variant (e.g. a calibrate.py run on other seasons)
+for (const spec of (process.env.CALIBS || '').split(',').filter(Boolean)) {
+  const [name, file] = spec.split(':');
+  variants[name] = JSON.parse(fs.readFileSync(file, 'utf8'));
+}
 const SHIFT = 3;   // °F, for the range: the same forecast if it ran this much warmer / colder
 const rows = [];
 const tempErr = Object.fromEntries([...ids, 'blend'].map(id => [id, []]));
@@ -121,7 +130,7 @@ for (let made = first; made <= last; made = addDays(made, 1)) {
     for (const lead of [1, 2]) {
       const d = b.days[lead];
       if (!d) continue;
-      row[`${name}${lead}`] = { date: d.date, snow: d.snow, water: d.water, frac: d.frac };
+      row[`${name}${lead}`] = { date: d.date, snow: d.snow, water: d.water, frac: d.frac, sector: d.sector };
     }
     if (name === 'measured') {
       for (const sh of [SHIFT, -SHIFT]) {

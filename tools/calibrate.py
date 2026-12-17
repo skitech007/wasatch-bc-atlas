@@ -16,7 +16,7 @@ Writes data/<resort>_calibration.json.
 
 Run: python3 -I tools/calibrate.py alta    (or snowbird, brighton, solitude, palisades)
 """
-import json, math, sys, time, urllib.request, datetime as dt, pathlib
+import hashlib, json, math, os, sys, time, urllib.request, datetime as dt, pathlib
 from collections import defaultdict
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -30,7 +30,10 @@ STATION = SN['triplet']
 MODELS = ['ncep_nbm_conus', 'ecmwf_ifs025', 'gfs_global', 'gem_seamless']
 LEADS = range(1, 8)
 # Winter months only, when Alta's precipitation is mostly snow. The Previous Runs archive starts in 2024.
-SEASONS = [('2024-11-15', '2025-04-15'), ('2025-11-15', '2026-04-15')]
+SEASONS = [('2024-11-15', '2025-04-15'), ('2025-11-15', '2026-04-15'), ('2026-11-15', '2026-12-15')]
+# For trial fits (leave one season out): CAL_SEASONS="2024-11-15:2025-04-15,..." and CAL_OUT=<file>
+if os.environ.get('CAL_SEASONS'):
+    SEASONS = [tuple(x.split(':')) for x in os.environ['CAL_SEASONS'].split(',')]
 # SNOTEL reports in local standard time all year: MST in Utah, PST at Palisades Tahoe
 ZONE, STD_H = {'America/Denver': ('MST', -7), 'America/Los_Angeles': ('PST', -8)}[RESORT.get('tz', 'America/Denver')]
 STD = dt.timedelta(hours=STD_H)
@@ -39,11 +42,18 @@ SHRINK_DAYS = 15              # a direction needs about this many wet days befor
 
 
 def get(url, tries=5):
+    # CAL_CACHE=<dir> keeps each reply on disk, so trial fits rerun without refetching
+    cache = os.environ.get('CAL_CACHE') and pathlib.Path(os.environ['CAL_CACHE']) / (hashlib.sha1(url.encode()).hexdigest() + '.json')
+    if cache and cache.exists():
+        return json.loads(cache.read_text())
     for k in range(tries):
         try:
             req = urllib.request.Request(url, headers={'User-Agent': 'wasatch-bc-atlas'})
             with urllib.request.urlopen(req, timeout=300) as r:
-                return json.load(r)
+                j = json.load(r)
+            if cache:
+                cache.parent.mkdir(parents=True, exist_ok=True); cache.write_text(json.dumps(j))
+            return j
         except Exception:
             if k == tries - 1:
                 raise
@@ -168,7 +178,7 @@ for m in MODELS:
     for s in ('NW', 'W', 'SW', 'other'):
         ps = [p for p in pooled if sector(flow[p[0]]) == s]
         o = sum(x for _, x, _ in ps); f = sum(y for _, _, y in ps)
-        wet = len({d for d, x, _ in ps if x >= 0.1}) / 3  # pooled over 3 leads
+        wet = len({d for d, x, _ in ps if x >= 0.1})  # distinct days (the set already merges the 3 leads)
         raw = (o / f) / base if f > 0.3 else 1.0
         shrunk = 1 + (raw - 1) * wet / (wet + SHRINK_DAYS)
         direction[m][s] = round(shrunk, 3)
@@ -238,7 +248,10 @@ out = {
     'temperature_wet_adjust': wet_adjust,
     'temperature_wet_note': 'mean observed − (forecast + month table) °F in November–April hours when the model forecast 0.01"+ of precipitation; added to the correction in those hours',
 }
-path = ROOT / 'data' / f"{RESORT['id']}_calibration.json"
+path = pathlib.Path(os.environ['CAL_OUT']) if os.environ.get('CAL_OUT') else ROOT / 'data' / f"{RESORT['id']}_calibration.json"
+# Keep what other tools wrote into the file (snow_ratio, from tools/snow_ratio.py)
+old = json.loads(path.read_text()) if path.exists() else {}
+out.update({k: v for k, v in old.items() if k not in out})
 path.write_text(json.dumps(out, indent=2) + '\n')
 for m in MODELS:
     print(f'{m:16}', ' '.join(f'd{n}:×{factors[m][n]:.2f}' for n in LEADS))
