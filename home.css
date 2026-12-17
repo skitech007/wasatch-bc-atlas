@@ -1,9 +1,9 @@
-/* Home: the launcher. Two tiles, Resorts and Backcountry, filling the screen, and Forecast Accuracy as a
-   small radar in the corner. Builds on app.css. */
+/* Home: the launcher. Two tiles, Resorts and Backcountry, filling the screen. Forecast Accuracy lives
+   in the Resorts tab bar and the Backcountry menu. Builds on app.css. */
 .home { min-height: 100dvh; overflow-x: hidden; }
 .launch {
   min-height: 100dvh; max-width: 760px; margin: 0 auto; box-sizing: border-box;
-  display: grid; grid-template-rows: repeat(2, minmax(150px, 1fr)) auto; gap: 14px;
+  display: grid; grid-template-rows: repeat(2, minmax(150px, 1fr)); gap: 14px;
   padding: calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 14px);
 }
 .tile {
@@ -66,25 +66,4 @@
 @media (min-width: 820px) and (min-aspect-ratio: 4/3) {
   .launch { max-width: 1180px; grid-template-rows: none; grid-template-columns: repeat(2, 1fr); align-content: center; min-height: 100dvh; }
   .tile { min-height: min(68dvh, 560px); }
-  .radar-link { grid-column: 1 / -1; }
 }
-
-/* Forecast Accuracy: a small glass radar in the corner, like the tiles' round buttons, its beam sweeping */
-.radar-link {
-  position: relative; justify-self: end; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; overflow: hidden;
-  color: #cfe8ff; -webkit-tap-highlight-color: transparent;
-  background: radial-gradient(circle, rgba(108, 182, 255, 0.16), rgba(108, 182, 255, 0.04) 70%), rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), inset 0 0 0 1px rgba(108, 182, 255, 0.35), 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 18px rgba(108, 182, 255, 0.25);
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-  transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
-  animation: tile-in 0.7s 0.14s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-.radar-link::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; pointer-events: none;
-  background: conic-gradient(from 0deg, rgba(108, 182, 255, 0) 0deg 270deg, rgba(108, 182, 255, 0.55) 358deg, rgba(190, 228, 255, 0.9) 360deg); animation: radar-sweep 4s linear infinite; }
-.radar-link svg { position: relative; width: 44px; height: 44px; fill: none; stroke: currentColor; stroke-width: 1.1; stroke-opacity: 0.55; }
-.radar-link .blip { fill: #bfe6ff; stroke: none; animation: radar-blip 4s linear infinite; }
-.radar-link:active { transform: scale(0.94); }
-.radar-link:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-@keyframes radar-sweep { to { transform: rotate(360deg); } }
-@keyframes radar-blip { 0%, 9.5% { opacity: 0.15; } 10.5% { opacity: 1; } 50%, 100% { opacity: 0.15; } }   /* lights as the beam passes it (36° round) */
-@media (prefers-reduced-motion: reduce) { .radar-link, .radar-link::before, .radar-link .blip { animation: none; } }
