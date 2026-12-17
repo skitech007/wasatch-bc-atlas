@@ -11,11 +11,14 @@
 //   (wind entries are [mean speed, max gust, mean direction°]; direction added 2026-10-26)
 //   corrections  { temperature: rolling 14-day bias at Atwater, wind: factors learned from snap + wind },
 //                read by the forecast page and by tomorrow's snapshot
+//   push:sub:<hash>       a phone's powder-alert subscription (worker/push.js)
+//   push:sent:<am|pm>:<date>  that day's alert went out, so a second run doesn't repeat it
 
 import '../snow.js';
 import '../forecast-data.js';
 import calib from '../data/alta_calibration.json';
 import resortsCfg from '../data/resorts.json';
+import { validSubscription, subKey, vapidPublic, send, sendAll } from './push.js';
 
 const { MODELS, ENSEMBLES, POINT, ATWATER, TZ, HOURLY_VARS, omQuery, getJSON, getForecast, build, rollingTempBias, localKey, dateOf, addDays, skiDay } = globalThis;
 const LEADS = [1, 2, 3, 4, 5, 6, 7];
@@ -46,16 +49,73 @@ export default {
     if (url.pathname === '/api/widget') return edgeCached(request, '/api/widget', 1800, () => widgetData(env));
     if (url.pathname === '/api/camtimes' && resort) return edgeCached(request, `/api/camtimes?r=${resort.id}`, 60, () => camTimes(resort));
     if (url.pathname === '/api/video' && resort?.video) return edgeCached(request, `/api/video?r=${resort.id}`, 1800, () => latestVideos(resort.video));
+    if (url.pathname.startsWith('/api/push/')) return pushApi(request, env, url.pathname.slice(10));
     if (url.pathname === '/api/run' && request.method === 'POST') {
       if (!env.RUN_KEY || request.headers.get('x-run-key') !== env.RUN_KEY) return new Response('Forbidden', { status: 403 });
-      return json(await nightly(env));
+      const job = url.searchParams.get('job');   // am / pm: run that powder alert now
+      return json(job === 'am' ? await morningAlert(env) : job === 'pm' ? await eveningAlert(env) : await nightly(env));
     }
     return env.ASSETS.fetch(request);
   },
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(nightly(env));
+    if (event.cron === '0 0 * * *') ctx.waitUntil(eveningAlert(env));
+    else if (event.cron.startsWith('30 13') || event.cron.startsWith('30 14')) ctx.waitUntil(morningAlert(env));
+    else ctx.waitUntil(nightly(env));
   },
 };
+
+// ---------- powder alerts (web push) ----------
+// The Alta forecast page's bell subscribes the phone (iPhone: once the app is on the Home Screen).
+// Two alerts, each at most once a day, at 6"+ (the forecast's orange "6"+ day"):
+//   morning  Alta's report: 24 h snow at the mid-mountain plot, once that morning's report is out
+//   evening  the coming ski day (6 pm tonight to 6 pm tomorrow), as the Alta page forecasts it
+const ALERT_IN = 6;
+async function pushApi(request, env, what) {
+  if (!env.VAPID_JWK) return json({ error: 'Alerts are off on this server' }, 0);
+  if (what === 'key') return json({ key: vapidPublic(env) }, 3600);
+  if (request.method !== 'POST' || +(request.headers.get('content-length') || 0) > 4096) return new Response('Bad request', { status: 400 });
+  const body = await request.json().catch(() => null);
+  const sub = body?.subscription;
+  if (what === 'subscribe') {
+    if (!validSubscription(sub)) return new Response('Bad subscription', { status: 400 });
+    const clean = { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } };
+    await env.SCORE.put(await subKey(sub.endpoint), JSON.stringify({ sub: clean, at: new Date().toISOString() }));
+    const status = await send(env, clean, { title: 'Powder alerts on', body: `Alta ${ALERT_IN}"+`, url: '/forecast?r=alta', tag: 'alerts-on' }).catch(() => 0);
+    return json({ ok: true, status });
+  }
+  if (what === 'unsubscribe') {
+    if (typeof sub?.endpoint !== 'string') return new Response('Bad request', { status: 400 });
+    await env.SCORE.delete(await subKey(sub.endpoint));
+    return json({ ok: true });
+  }
+  return new Response('Not found', { status: 404 });
+}
+const weekday = date => new Date(date + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
+async function onceADay(env, slot, make) {
+  const today = dateOf(localKey(new Date())), key = `push:sent:${slot}:${today}`;
+  if (await env.SCORE.get(key)) return { skipped: 'already sent today' };
+  const msg = await make(today);
+  if (!msg) return { skipped: 'under the line' };
+  const r = await sendAll(env, msg);
+  await env.SCORE.put(key, JSON.stringify({ ...r, msg }), { expirationTtl: 3 * 86400 });
+  return r;
+}
+async function morningAlert(env) {
+  return onceADay(env, 'am', async today => {
+    const r = await altaReport();
+    // only this morning's report (Alta's local time); before it's out, the next run tries again
+    if (!r?.at || r.at.slice(0, 10) !== today || +r.at.slice(11, 13) < 4) return null;
+    if (!(r.last24 >= ALERT_IN)) return null;
+    return { title: `Alta ${r.last24}" overnight`, body: [r.storm != null ? `Storm ${r.storm}"` : null, r.base != null ? `Base ${r.base}"` : null].filter(Boolean).join(' · '), url: '/forecast?r=alta', tag: `am-${today}` };
+  });
+}
+async function eveningAlert(env) {
+  return onceADay(env, 'pm', async today => {
+    const d = (await widgetData(env)).days.find(x => x.date === addDays(today, 1));
+    if (!(d?.snow >= ALERT_IN)) return null;
+    return { title: `Alta ${Math.round(d.snow)}" by ${weekday(d.date)} 6 pm`, body: d.water != null ? `Forecast · ${d.water}" water` : 'Forecast', url: '/forecast?r=alta', tag: `pm-${today}` };
+  });
+}
 
 // The offline copy (sw.js) serves the app's files from its own cache without asking the network, so
 // each deploy must give that cache a new name: the deploy's version id goes on the end of CACHE.

@@ -13,6 +13,8 @@
   "kv_namespaces": [
     { "binding": "SCORE", "id": "3407791d6d9949d6a20062d10d564e40" }
   ],
-  // 12:30 UTC = 5:30 am MST / 6:30 am MDT, after the overnight model runs and SNOTEL's midnight reading
-  "triggers": { "crons": ["30 12 * * *"] }
+  // 12:30 UTC = 5:30 am MST / 6:30 am MDT, after the overnight model runs and SNOTEL's midnight reading.
+  // Powder alerts (worker/push.js): 13:30 and 14:30 UTC for Alta's morning report (the second in case
+  // it's late), 00:00 UTC = 5 pm MST for tomorrow's forecast
+  "triggers": { "crons": ["30 12 * * *", "30 13 * * *", "30 14 * * *", "0 0 * * *"] }
 }

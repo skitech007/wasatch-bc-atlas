@@ -25,6 +25,7 @@ Then open http://localhost:8080.
 - `tile-worker.js`: renders slope / aspect / rose-match / ATES / runout tiles off the main thread
 - `lib/`: MapLibre GL JS 5.24.0, unchanged from the npm package (BSD-3 licence alongside), served with the app so the map doesn't depend on a CDN
 - `forecast.html`, `forecast.css`, `forecast.js`: one resort's snow forecast, `forecast.html?r=alta|snowbird|brighton|solitude|palisades` (next 15 days with a night/day bar per ski day; day/night, weather video, UDOT Cottonwoods' newest Instagram posts (Alta), hourly, live cams with picture age, trail map, observed, NWS discussion, models)
+- `alerts.js`, `worker/push.js`: powder alerts. The bell on Alta's forecast page subscribes the phone to web push (on an iPhone, once the app is on the Home Screen, iOS 16.4+); the Worker sends Alta's 6"+ mornings (its report's 24 h snow, at 6:30 am, again at 7:30 if the report is late) and 6"+ forecasts for the coming ski day (at 5 pm MST), each at most once a day. The message is encrypted for the phone (RFC 8291) and signed with the app's VAPID key (RFC 8292) in WebCrypto, no libraries; `tools/push_check.mjs` checks both against the RFC's worked example and a stand-in push service
 - `forecast-data.js`: fetches and blends the forecast data for a resort; shared by the forecast, resorts and home pages and the map panel
 - `data/resorts.json`: each resort's forecast point, SNOTEL, NWS grid, base/peak, opening day and cams, with sources
 - `snow.js`: snow maths (Alta's measured snow-to-water ratio, rain/snow split, Kuchera for Palisades Tahoe, weighted blends)
@@ -41,7 +42,7 @@ Live at https://wasatch-bc-atlas.mattsanford.workers.dev (Cloudflare Workers, st
 npx wrangler@4 deploy
 ```
 
-`.assetsignore` keeps the worker, tools and git files off the public site. The nightly job runs at 12:30 UTC; `POST /api/run` with the `x-run-key` header (the `RUN_KEY` worker secret) runs it by hand.
+`.assetsignore` keeps the worker, tools and git files off the public site. The nightly job runs at 12:30 UTC; `POST /api/run` with the `x-run-key` header (the `RUN_KEY` worker secret) runs it by hand (`?job=am` or `?job=pm` runs that powder alert). Powder alerts need the `VAPID_JWK` secret (for local runs, in `.dev.vars`, which stays out of git and off the site).
 
 ## Data rule
 
@@ -71,6 +72,7 @@ No invented data. Every number comes from one of these sources:
 | Cam picture age | Each cam picture's Last-Modified header, read by the worker (`/api/camtimes`); PrismCam's clock runs ahead, so Alta's Mount Baldy and Albion Basin show none |
 | Temperature and storm-direction corrections | Open-Meteo Previous Runs (temperature, and precipitation to find storm hours) and archived GFS 700 mb wind vs each resort's SNOTEL, winters 2024–25 and 2025–26 and 2026–27 to Dec 15 |
 | Wind correction (Alta only) | Learned nightly from NWS station HDP (Hidden Peak) vs saved Alta forecasts |
+| Powder alerts | Morning: Alta's report on alta.com/weather, 24 h snow (only once that day's report is out). Evening: the coming ski day (6 pm to 6 pm) as the Alta page forecasts it (`/api/widget`). The line is 6", the forecast's orange "6"+ day" |
 | Tour answer for today (Normal caution / Extra caution / Not recommended) | Avalanche Canada's Avaluator 3.0 Trip Planner (2025, avalanche.ca/avaluator): the UAC Salt Lake overall rating (the zone's highest, which the Avaluator uses for Challenging and Complex terrain, and the stricter choice for Simple) against the tour's terrain class, the highest AutoATES class on its line for more than 15 m. The chart is a gradient; `avalanche.js` holds its colour at each crossing, a crossing on a boundary (Moderate × Challenging) taking the more serious side. Not shown when there's no rating or the saved one is past its day |
 | Avalanche danger and history | Utah Avalanche Center via the avalanche.org public API (overall rating only; the rose and problems need a UAC API token). The line under the rating is the first sentence of the danger scale's travel advice (avalanche.org) |
 | Avalanche videos | Utah Avalanche Center's YouTube channel (@UtahAvalancheCenter), its uploads playlist in YouTube's player |
@@ -114,6 +116,7 @@ The live site deploys only from the maintainer's machine; no Cloudflare credenti
 ```bash
 npx wrangler@4 kv namespace create SCORE      # put the id it prints into wrangler.jsonc
 npx wrangler@4 secret put RUN_KEY             # any long random string; guards POST /api/run
+npx wrangler@4 secret put VAPID_JWK           # powder alerts: a P-256 private key as a JWK (none: the bell stays hidden)
 npx wrangler@4 deploy
 ```
 

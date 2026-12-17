@@ -253,3 +253,12 @@ html.lb-open, html.lb-open body { overflow: hidden; }
 .ig-head { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-sm); font-weight: 650; text-decoration: none; }
 .ig-head svg { width: 18px; height: 18px; }
 .ig-head:hover { color: var(--text); }
+
+/* Powder alerts (alerts.js): the bell lit when on, and a short note that fades */
+#alerts-btn.on { color: var(--accent); }
+.toast {
+  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 84px); transform: translate(-50%, 12px); z-index: 50;
+  padding: 10px 16px; border-radius: 999px; background: var(--surface-3); color: var(--text); border: 1px solid var(--line);
+  font-weight: 700; font-size: var(--fs-sm); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; white-space: nowrap;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }

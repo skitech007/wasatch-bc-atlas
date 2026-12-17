@@ -313,6 +313,7 @@ body[data-sec] .page-main { padding-bottom: calc(var(--nav-space) + var(--sp-4))
   display: inline-grid; place-items: center; border-radius: var(--r-md);
   background: transparent; border: 1px solid transparent; color: var(--text); text-decoration: none;
 }
+.icon-btn[hidden] { display: none; }
 .icon-btn:hover { background: var(--surface-3); }
 .icon-btn svg { width: 22px; height: 22px; }
 .icon-btn.solid { background: var(--surface-3); border-color: var(--line); }

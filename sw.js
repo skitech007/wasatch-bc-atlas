@@ -14,7 +14,7 @@ const TILE_MAX = 12000;          // entries kept; the oldest go first past this
 const SHELL = [
   './', 'index.html', 'home.css', 'backcountry.html', 'backcountry.css', 'app.css', 'app.js', 'dem.js', 'tile-worker.js',
   'risk.js', 'avalanche.js', 'forecast.html', 'forecast.css', 'forecast.js', 'forecast-data.js', 'snow.js',
-  'snowbars.js', 'theme.js', 'resorts.html', 'resorts.css', 'resorts.js', 'data/resorts.json',
+  'snowbars.js', 'alerts.js', 'theme.js', 'resorts.html', 'resorts.css', 'resorts.js', 'data/resorts.json',
   'resorts', 'forecast', 'backcountry', 'scorecard',   // the short addresses the links use
   'scorecard.html', 'scorecard.js', 'badge.svg', 'alta-mountain.svg', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png',
   'data/alta_calibration.json', 'data/snowbird_calibration.json', 'data/brighton_calibration.json', 'data/solitude_calibration.json', 'data/palisades_calibration.json',
@@ -75,5 +75,24 @@ self.addEventListener('fetch', e => {
     } catch {
       return Response.error();
     }
+  })());
+});
+
+// Powder alerts (worker/push.js, alerts.js): show what the Worker sent; a tap opens its page in the app
+self.addEventListener('push', e => {
+  let m = {};
+  try { m = e.data.json(); } catch { /* not JSON: the default title */ }
+  e.waitUntil(self.registration.showNotification(m.title || 'Alta', { body: m.body || '', tag: m.tag, icon: 'icon-192.png', data: { url: m.url || './' } }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || './', location.origin);
+  if (url.origin !== location.origin) return;
+  e.waitUntil((async () => {
+    const wins = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const w of wins) {
+      try { await w.focus(); await w.navigate(url.href); return; } catch { /* try the next, or open one */ }
+    }
+    await clients.openWindow(url.href);
   })());
 });
