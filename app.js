@@ -840,9 +840,11 @@ function renderTours() {
   state.tours.features.forEach(f => (byArea[f.properties.area] ||= []).push(f));
   const areas = AREA_ORDER.filter(a => byArea[a]).concat(Object.keys(byArea).filter(a => !AREA_ORDER.includes(a)));
   const pickedArea = tourById(state.tourId)?.properties.area;
-  document.getElementById('area-list').innerHTML = areas.map(a => `<button class="mrow" data-area="${esc(a)}"><span>${esc(AREA_NAME[a] || a)}</span>${a === pickedArea ? '<i class="dot" aria-label="Your tour"></i>' : ''}<em>${byArea[a].length}</em></button>`).join('');
+  const savedAreas = store.get('offlineArea', {});
+  document.getElementById('area-list').innerHTML = areas.map(a => `<button class="mrow" data-area="${esc(a)}"><span>${esc(AREA_NAME[a] || a)}</span>${a === pickedArea ? '<i class="dot" aria-label="Your tour"></i>' : ''}${savedAreas[a] ? `<i class="saved-mark" aria-label="Maps saved" title="Maps saved">${ICON.save}</i>` : ''}<em>${byArea[a].length}</em></button>`).join('');
   document.querySelectorAll('#area-list [data-area]').forEach(b => b.onclick = () => { state.area = b.dataset.area; goPage('area'); });
   if (!byArea[state.area]) state.area = pickedArea || areas[0];
+  renderAreaSave(byArea[state.area] || []);
   list.innerHTML = [state.area].map(area => (byArea[area] || []).map(f => {
     const p = f.properties, a = p.approx;
     const tot = a.ates_mi.reduce((x, y) => x + y, 0) || 1;
@@ -942,27 +944,59 @@ function offlineTiles(p, f) {
   add(location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, '') + RUNOUT_URL, RUNOUT_MIN_Z, RUNOUT_MAX_Z);   // same URL the tile worker asks for
   return urls;
 }
-async function saveOffline(btn, p, f) {
-  const label = btn.querySelector('span');
-  if (!navigator.serviceWorker?.controller) { label.textContent = 'Reload once, then save'; return; }
-  navigator.storage?.persist?.().catch(() => {});   // ask the browser not to clear saved maps when space runs low
-  const urls = offlineTiles(p, f);
+// Fetch every tile through the service worker (which keeps them), six at a time; returns how many failed
+async function fetchTiles(urls, label, word) {
   let done = 0, bad = 0, i = 0;
-  btn.disabled = true;
   const worker = async () => {
     while (i < urls.length) {
       const u = urls[i++];
       try { const r = await fetch(u); if (!r.ok) bad++; } catch { bad++; }
       done++;
-      if (done % 10 === 0 || done === urls.length) label.textContent = `Saving map ${Math.round(100 * done / urls.length)}%`;
+      if (done % 10 === 0 || done === urls.length) label.textContent = `${word} ${Math.round(100 * done / urls.length)}%`;
     }
   };
   await Promise.all(Array.from({ length: 6 }, worker));
+  return bad;
+}
+async function saveOffline(btn, p, f) {
+  const label = btn.querySelector('span');
+  if (!navigator.serviceWorker?.controller) { label.textContent = 'Reload once, then save'; return; }
+  navigator.storage?.persist?.().catch(() => {});   // ask the browser not to clear saved maps when space runs low
+  const urls = offlineTiles(p, f);
+  btn.disabled = true;
+  const bad = await fetchTiles(urls, label, 'Saving map');
   const saved = store.get('offline', {});
   saved[p.id] = { at: new Date().toISOString(), tiles: urls.length - bad, missing: bad };
   store.set('offline', saved);
   btn.disabled = false;
   renderCard();
+}
+// Every tour in a canyon at once: the same tiles as each tour's own save, shared tiles fetched once
+async function saveArea(btn, area) {
+  const label = btn.querySelector('span');
+  if (!navigator.serviceWorker?.controller) { label.textContent = 'Reload once, then save'; return; }
+  const feats = state.tours.features.filter(f => f.properties.area === area);
+  if (!feats.length) return;
+  navigator.storage?.persist?.().catch(() => {});
+  const urls = [...new Set(feats.flatMap(f => offlineTiles(f.properties, f)))];
+  btn.disabled = true;
+  const bad = await fetchTiles(urls, label, 'Saving maps');
+  const at = new Date().toISOString(), saved = store.get('offline', {}), areas = store.get('offlineArea', {});
+  feats.forEach(f => { saved[f.properties.id] = { at, tiles: null, missing: null, area }; });
+  areas[area] = { at, tiles: urls.length - bad, missing: bad };
+  store.set('offline', saved); store.set('offlineArea', areas);
+  btn.disabled = false;
+  renderTours(); renderCard();
+}
+function renderAreaSave(feats) {
+  const btn = document.getElementById('save-area');
+  if (!btn) return;
+  const o = store.get('offlineArea', {})[state.area];
+  btn.classList.toggle('saved', !!o);
+  if (btn.disabled) return;
+  const n = feats.length;
+  const what = n === 1 ? ['Map', 'this map'] : n === 2 ? ['Both maps', 'both maps'] : [`All ${n} maps`, `all ${n} maps`];
+  btn.querySelector('span').textContent = o ? `${what[0]} saved ${new Date(o.at).toLocaleDateString([], { month: 'short', day: 'numeric' })}` : `Save ${what[1]}`;
 }
 
 /* ---------- the tour card (Tour tab): the four numbers, then Start tour, Past tours, Learn more ---------- */
@@ -980,6 +1014,7 @@ function bindTourCard() {
     renderCard();
   });
   document.getElementById('save-offline').onclick = e => { const f = tourById(state.tourId); if (f) saveOffline(e.currentTarget, f.properties, f); };
+  document.getElementById('save-area').onclick = e => { if (state.tours && state.area) saveArea(e.currentTarget, state.area); };
 }
 function renderCard() {
   const f = state.tourId && tourById(state.tourId);

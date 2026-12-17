@@ -368,4 +368,7 @@ html.avy-open .tabbar { visibility: hidden; }
 .hz .ates-bar { margin-top: 4px; height: 8px; }
 .hz.ok { border-left-color: var(--green); } .hz.warn { border-left-color: var(--orange); } .hz.bad { border-left-color: var(--red); } .hz.info { border-left-color: var(--accent); }
 .offline-row .cta.saved { color: var(--green); }
+#pg-area .offline-row { margin: 2px 0 10px; }
+.mrow .saved-mark { display: grid; color: var(--green); margin-left: 6px; }
+.mrow .saved-mark svg { width: 16px; height: 16px; }
 .offline-row .cta i { display: grid; }
