@@ -323,6 +323,12 @@ html.avy-open .tabbar { visibility: hidden; }
 .tc-pill.ok { background: color-mix(in srgb, var(--green) 20%, transparent); color: var(--green); }
 .tc-pill.bad { background: color-mix(in srgb, var(--red) 20%, transparent); color: #ff8a7e; }
 .tc-pill.warn { background: color-mix(in srgb, var(--orange) 20%, transparent); color: var(--orange); }
+/* Avaluator answer (avalanche.js): the chart's own green, yellow and red */
+#tc-status { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.aval.a0 { --av: #2fbf5f; } .aval.a1 { --av: #ffe14a; } .aval.a2 { --av: #ff5a4f; }
+.tour-stats .aval { margin-left: auto; align-self: center; font-size: 11px; font-weight: 750; padding: 2px 8px; border-radius: 10px; white-space: nowrap; color: var(--av); background: color-mix(in srgb, var(--av) 16%, transparent); }
+.tc-pill.aval { color: var(--av); background: color-mix(in srgb, var(--av) 18%, transparent); }
+:root[data-theme="glare"] .aval.a0 { --av: #13702f; } :root[data-theme="glare"] .aval.a1 { --av: #7a5d00; } :root[data-theme="glare"] .aval.a2 { --av: #b3150c; }
 .tc-stats, .rec-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .tc-stats .stat, .rec-grid .stat { padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); }
 .tc-stats .stat b, .rec-grid .stat b { display: block; font-family: var(--font-display); font-size: 24px; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }

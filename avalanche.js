@@ -45,6 +45,20 @@ function savedAvalanche(asOf) {
 // Past the end of the day it was issued for (avalanche.org's end_date, UTC)
 const avyExpired = a => !!a?.zone?.end && Date.now() > Date.parse(/[Z+]|-\d\d:\d\d$/.test(a.zone.end.slice(10)) ? a.zone.end : a.zone.end + 'Z');
 
+// Avaluator 3.0 Trip Planner (Avalanche Canada, 2025, avalanche.ca/avaluator): the day's danger rating
+// against the trip's terrain class (ATES v2) gives 0 normal caution, 1 extra caution or 2 not
+// recommended. The chart is drawn as a gradient; this is its colour at each crossing, and a crossing
+// on a colour boundary (Moderate × Challenging) takes the more serious side. Rows are the danger
+// level; columns Simple, Challenging, Complex, Extreme. The UAC overall rating is the highest in the
+// zone, which the Avaluator uses for Challenging and Complex terrain (and is the stricter for Simple).
+const AVALUATOR = [null, [0, 0, 1, 1], [0, 1, 1, 2], [0, 1, 2, 2], [1, 2, 2, 2], [2, 2, 2, 2]];
+const AVALUATOR_NAMES = ['Normal caution', 'Extra caution', 'Not recommended'];
+const AVALUATOR_URL = 'https://avalanche.ca/avaluator';
+// A tour's terrain class: the highest class on its line for more than 15 m (0.01 mi), as on the
+// tour card; class 0 (non-avalanche) reads as Simple on the chart
+const tourClass = atesMi => (atesMi || []).reduce((w, v, k) => v >= 0.01 ? k : w, 0);
+const avaluator = (level, cls) => AVALUATOR[level]?.[Math.max(1, cls) - 1] ?? null;
+
 // Wind blowing FROM `deg` loads the slopes facing the same way it blows TO (the lee side)
 function leeAspects(deg) {
   if (deg == null) return [];
@@ -69,4 +83,4 @@ function snotelDaily(snotel) {
   });
 }
 
-Object.assign(globalThis, { DANGER, UAC_SALT_LAKE, FLAGS, fetchAvalanche, savedAvalanche, avyExpired, leeAspects, snotelDaily });
+Object.assign(globalThis, { DANGER, UAC_SALT_LAKE, FLAGS, fetchAvalanche, savedAvalanche, avyExpired, leeAspects, snotelDaily, AVALUATOR_NAMES, AVALUATOR_URL, tourClass, avaluator });

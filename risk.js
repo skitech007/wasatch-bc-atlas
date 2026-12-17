@@ -70,6 +70,9 @@ async function loadRisk() {
 }
 
 function paintButton() {
+  // the tour list and card rate each tour against this rating (app.js)
+  globalThis.avyNow = risk.avy;
+  document.dispatchEvent(new Event('avychange'));
   const el = $r('avy-level');
   const lvl = risk.avy?.zone?.level;
   el.classList.toggle('stale', avyExpired(risk.avy));

@@ -831,6 +831,21 @@ function uacChip(p) {
   const part = p.uac_match === 'approach';
   return `<span class="uac-chip ${u.rating}${part ? ' part' : ''}" title="UAC route rating: ${esc(u.name)}${part ? ' (approach only)' : ''}">UAC</span>`;
 }
+// Today's Avaluator answer for a tour (avalanche.js): the UAC Salt Lake rating against the tour's
+// terrain class. None when there's no rating, or the saved one is past its day.
+function todayRating(p) {
+  const a = globalThis.avyNow, lvl = a?.zone?.level;
+  if (!DANGER[lvl] || avyExpired(a)) return null;
+  const cls = tourClass(p.approx?.ates_mi);
+  const r = avaluator(lvl, cls);
+  return r == null ? null : { r, lvl, cls };
+}
+document.addEventListener('avychange', () => {
+  if (!state.tours) return;
+  renderTours();
+  const f = state.tourId && tourById(state.tourId);
+  if (f) renderStatus(f.properties);
+});
 // Tours › the canyons, each with its count › that canyon's tours
 function renderTours() {
   if (!state.tours) return;
@@ -849,10 +864,10 @@ function renderTours() {
     const p = f.properties, a = p.approx;
     const tot = a.ates_mi.reduce((x, y) => x + y, 0) || 1;
     const bar = a.ates_mi.map((v, k) => v > 0 && ATES_COLORS[k] ? `<i style="width:${100 * v / tot}%;background:rgb(${ATES_COLORS[k].join(',')})"></i>` : '').join('');
-    const n = trips().filter(t => t.tourId === p.id).length;
+    const n = trips().filter(t => t.tourId === p.id).length, t = todayRating(p);
     return `<li class="tour${state.tourId === p.id ? ' selected' : ''}" tabindex="0" role="button" data-id="${p.id}">
       <div class="tour-top"><b>${esc(p.name)}</b>${uacChip(p)}</div>
-      <div class="tour-stats"><span><b>${fmt(a.distance_mi, 1)}</b> mi</span><span><b>${fmt(a.gain_ft)}</b> ft</span><span><b>${hm(a.gain_ft / pace)}</b></span>${n ? `<span class="done">${ICON.history}${n}</span>` : ''}</div>
+      <div class="tour-stats"><span><b>${fmt(a.distance_mi, 1)}</b> mi</span><span><b>${fmt(a.gain_ft)}</b> ft</span><span><b>${hm(a.gain_ft / pace)}</b></span>${n ? `<span class="done">${ICON.history}${n}</span>` : ''}${t ? `<span class="aval a${t.r}">${AVALUATOR_NAMES[t.r]}</span>` : ''}</div>
       <div class="ates-bar">${bar}</div>
     </li>`;
   }).join('')).join('');
@@ -1071,9 +1086,11 @@ function renderMini(f) {
 // Access status for tours that need it, as one short line
 async function renderStatus(p) {
   const box = document.getElementById('tc-status');
-  box.innerHTML = '';
+  const t = todayRating(p);
+  const aval = t ? `<a class="tc-pill aval a${t.r}" href="${AVALUATOR_URL}" target="_blank" rel="noopener">${AVALUATOR_NAMES[t.r]} · ${t.lvl} ${DANGER[t.lvl].name} · ${ATES_NAMES[Math.max(1, t.cls)]} ${ICON.external}</a>` : '';
+  box.innerHTML = aval;
   if (p.status === 'millcreek-road') {
-    box.innerHTML = `<div class="tc-pill warn">Mill Creek road ${srcLinks(['slco-millcreek', 'trailsutah-millcreek'], p)}</div>`;
+    box.innerHTML = aval + `<div class="tc-pill warn">Mill Creek road ${srcLinks(['slco-millcreek', 'trailsutah-millcreek'], p)}</div>`;
     return;
   }
   if (p.status !== 'alta-uphill' && p.status !== 'alta-summer-road') return;
@@ -1084,9 +1101,10 @@ async function renderStatus(p) {
     const u = await fetch('/api/uphill').then(r => r.json());
     if (state.tourId !== p.id) return;
     const open = road ? (u.summerRoad ? /is (?:currently )?open/i.test(u.summerRoad) : null) : u.status === 'open' ? true : u.status === 'closed' ? false : null;
-    box.innerHTML = `<a class="tc-pill ${open == null ? 'info' : open ? 'ok' : 'bad'}" href="${esc(u.url || 'https://www.alta.com/uphill-travel')}" target="_blank" rel="noopener">${road ? 'Summer Road' : 'Alta uphill'} ${open == null ? '?' : open ? 'open' : 'closed'} ${ICON.external}</a>`;
+    box.innerHTML = aval + `<a class="tc-pill ${open == null ? 'info' : open ? 'ok' : 'bad'}" href="${esc(u.url || 'https://www.alta.com/uphill-travel')}" target="_blank" rel="noopener">${road ? 'Summer Road' : 'Alta uphill'} ${open == null ? '?' : open ? 'open' : 'closed'} ${ICON.external}</a>`;
   } catch {
-    box.innerHTML = `<a class="tc-pill info" href="https://www.alta.com/uphill-travel" target="_blank" rel="noopener">${road ? 'Summer Road' : 'Alta uphill'} ? ${ICON.external}</a>`;
+    if (state.tourId !== p.id) return;
+    box.innerHTML = aval + `<a class="tc-pill info" href="https://www.alta.com/uphill-travel" target="_blank" rel="noopener">${road ? 'Summer Road' : 'Alta uphill'} ? ${ICON.external}</a>`;
   }
 }
 
