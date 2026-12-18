@@ -3,6 +3,7 @@
 // 2. stroke icons as inline SVG, so nothing depends on emoji or a remote icon font (the app runs offline)
 // 3. the tab bar (Resorts, Backcountry, Accuracy) on every page with <body data-sec="...">
 // 4. a "No signal" bar when the phone goes offline
+// 5. a one-time welcome for someone opening the app for the first time (?welcome shows it again)
 // The app shows numbers, not explanations: how each one is made, and its source, lives in the code
 // and the README.
 (function () {
@@ -78,7 +79,36 @@
   };
 
   apply(get());
+  // First time here: nothing saved on this device yet (the pages save forecasts, stars and settings
+  // as soon as they're used). Decided now, before any page script has stored anything; remembered at
+  // once so it shows only the one time. With storage unavailable (private mode) it never shows.
+  const WELCOME = 'wbca.welcomed';
+  let welcome = false;
+  try {
+    welcome = /[?&]welcome\b/.test(location.search) || (!localStorage.getItem(WELCOME) && localStorage.length === 0);
+    localStorage.setItem(WELCOME, '1');
+  } catch { welcome = false; }
+  // Donations go to the Wasatch Backcountry Alliance: its own Support page, with its donate form
+  const DONATE = 'https://wasatchbackcountryalliance.org/support/';
+  const showWelcome = () => {
+    const box = document.createElement('div');
+    box.className = 'welcome';
+    box.innerHTML = `<div class="welcome-card" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+      <img src="logos/app-icon-180.png" alt="" width="64" height="64" onerror="this.src='icon-192.png'">
+      <h2 id="welcome-title">Welcome to our app</h2>
+      <p>This app is free and will always be free. If you'd like to show support, please donate to the Wasatch Backcountry Alliance.</p>
+      <a class="welcome-donate" href="${DONATE}" target="_blank" rel="noopener">Donate</a>
+      <button class="welcome-go" type="button">Let's go</button>
+    </div>`;
+    const close = () => { box.classList.add('out'); setTimeout(() => box.remove(), 200); removeEventListener('keydown', esc); };
+    const esc = e => { if (e.key === 'Escape') close(); };
+    box.addEventListener('click', e => { if (e.target === box || e.target.closest('.welcome-go')) close(); });
+    addEventListener('keydown', esc);
+    document.body.appendChild(box);
+    box.querySelector('.welcome-go').focus({ preventScroll: true });
+  };
   document.addEventListener('DOMContentLoaded', () => {
+    if (welcome) showWelcome();
     apply(get());
     document.addEventListener('click', e => {
       const b = e.target.closest('[data-theme-toggle]');

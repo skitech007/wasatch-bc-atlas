@@ -413,3 +413,30 @@ body[data-sec] .offline-bar { bottom: calc(var(--nav-space) + 8px); }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
 }
+
+/* Welcome (theme.js): once, the first time the app is opened on a device */
+.welcome {
+  position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px;
+  background: rgba(2, 6, 12, 0.62); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  animation: welcome-in 0.25s ease-out both;
+}
+.welcome.out { opacity: 0; transition: opacity 0.2s; }
+.welcome-card {
+  width: min(100%, 360px); box-sizing: border-box; padding: 28px 24px 20px; border-radius: 26px; text-align: center;
+  background: var(--surface-2); border: 1px solid var(--line); color: var(--text); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  animation: welcome-up 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.welcome-card img { width: 64px; height: 64px; border-radius: 16px; display: block; margin: 0 auto 14px; }
+.welcome-card h2 { margin: 0 0 10px; font-family: var(--font-display); font-size: var(--fs-2xl); font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
+.welcome-card p { margin: 0 0 20px; color: var(--muted); font-size: var(--fs-md); line-height: 1.45; }
+.welcome-donate, .welcome-go {
+  display: flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; border-radius: 16px;
+  font: inherit; font-weight: 750; font-size: var(--fs-md); text-decoration: none; cursor: pointer; box-sizing: border-box;
+}
+.welcome-donate { background: var(--accent); color: var(--accent-ink); border: 0; margin-bottom: 8px; }
+.welcome-go { background: transparent; color: var(--text); border: 1px solid var(--line-strong); }
+.welcome-donate:focus-visible, .welcome-go:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+@keyframes welcome-in { from { opacity: 0; } }
+@keyframes welcome-up { from { opacity: 0; transform: translateY(16px) scale(0.98); } }
+@media (prefers-reduced-motion: reduce) { .welcome, .welcome-card { animation: none; } }
+
