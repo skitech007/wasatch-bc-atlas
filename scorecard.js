@@ -16,7 +16,7 @@ function renderWater(s) {
     const cells = [['blend', l.water.blend], ...s.models.map(m => [m.id, l.water.raw[m.id]])];
     const best = Math.min(...cells.map(c => c[1]).filter(v => v != null));
     return `<tr><th>${leadName(l.lead)}<small>${l.days} days · ${l.wetDays} wet${l.reconstructedDays ? ` · ${l.reconstructedDays} ↺` : ''}</small></th>
-      ${cells.map(([id, v]) => `<td class="${v === best ? 'best' : ''} ${id === 'blend' ? 'blendcol' : ''}">${f2(v)}"</td>`).join('')}
+      ${cells.map(([id, v]) => `<td class="${v === best ? 'best' : ''} ${id === 'blend' ? 'blendcol' : ''}">${f2(v)}${v == null ? '' : '"'}</td>`).join('')}
       <td class="muted">${l.water.bias == null ? '–' : (l.water.bias > 0 ? '+' : '') + l.water.bias.toFixed(2) + '"'}</td></tr>`;
   });
   $('water').innerHTML = rows.length ? `<table class="mtable score">

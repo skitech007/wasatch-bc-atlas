@@ -49,10 +49,26 @@ async function get(url) {
   }
 }
 const end = addDays(last, 9);
+// Open-Meteo filed ECMWF's AI model as ecmwf_aifs025 until mid-2025, then as ecmwf_aifs025_single:
+// fetch both and join them under the new name
+const OLD_NAMES = { ecmwf_aifs025_single: 'ecmwf_aifs025' };
+const withOld = list => [...list, ...list.filter(m => OLD_NAMES[m]).map(m => OLD_NAMES[m])].join(',');
+function joinOld(j) {
+  const h = j.hourly;
+  for (const [nu, old] of Object.entries(OLD_NAMES)) {
+    for (const k of Object.keys(h)) {
+      if (!k.endsWith('_' + old)) continue;
+      const kn = k.slice(0, -old.length) + nu;
+      if (h[kn]) h[kn] = h[kn].map((v, i) => v ?? h[k][i]);
+      delete h[k];
+    }
+  }
+  return j;
+}
 const prev = (point, v, unit) => get('https://previous-runs-api.open-meteo.com/v1/forecast?' + new URLSearchParams({
   latitude: point.lat, longitude: point.lon, elevation: point.elevM, start_date: first, end_date: end, timezone: TZ,
-  hourly: [1, 2, 3, 4, 5, 6, 7].map(n => `${v}_previous_day${n}`).join(','), models: ids.join(','), ...unit,
-}));
+  hourly: [1, 2, 3, 4, 5, 6, 7].map(n => `${v}_previous_day${n}`).join(','), models: withOld(ids), ...unit,
+})).then(joinOld);
 const rollStart = addDays(first, -16);
 const [precip, temp, flow, prevAtw, tobsData, coop] = await Promise.all([
   prev(POINT, 'precipitation', { precipitation_unit: 'inch' }),
@@ -63,8 +79,8 @@ const [precip, temp, flow, prevAtw, tobsData, coop] = await Promise.all([
   })),
   get('https://previous-runs-api.open-meteo.com/v1/forecast?' + new URLSearchParams({
     latitude: ATWATER.lat, longitude: ATWATER.lon, elevation: ATWATER.elevM, start_date: rollStart, end_date: addDays(last, 3), timezone: 'GMT',
-    hourly: [1, 2, 3, 4, 5, 6, 7].map(n => `temperature_2m_previous_day${n}`).join(','), models: ids.join(','), temperature_unit: 'fahrenheit',
-  })),
+    hourly: [1, 2, 3, 4, 5, 6, 7].map(n => `temperature_2m_previous_day${n}`).join(','), models: withOld(ids), temperature_unit: 'fahrenheit',
+  })).then(joinOld),
   get('https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=1308:UT:SNTL&elements=TOBS&duration=HOURLY'
     + `&beginDate=${rollStart}%2000:00&endDate=${addDays(last, 3)}%2001:00`),
   get(`https://data.rcc-acis.org/StnData?sid=420072&elems=snow,pcpn&sdate=${first}&edate=${addDays(last, 2)}`),

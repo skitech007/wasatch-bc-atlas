@@ -20,7 +20,7 @@ import calib from '../data/alta_calibration.json';
 import resortsCfg from '../data/resorts.json';
 import { validSubscription, subKey, vapidPublic, send, sendAll } from './push.js';
 
-const { MODELS, ENSEMBLES, POINT, ATWATER, TZ, HOURLY_VARS, omQuery, getJSON, getForecast, build, rollingTempBias, localKey, dateOf, addDays, skiDay } = globalThis;
+const { MODELS, ENSEMBLES, CAL_MODELS, POINT, ATWATER, TZ, HOURLY_VARS, omQuery, getJSON, getForecast, build, rollingTempBias, localKey, dateOf, addDays, skiDay } = globalThis;
 const LEADS = [1, 2, 3, 4, 5, 6, 7];
 const WIND_STATION = 'HDP';     // Hidden Peak, 11,000 ft, the nearest ridgetop wind in the NWS feed
 const WIND_MIN_DAYS = 14;       // matched days before the wind correction switches on
@@ -253,7 +253,7 @@ async function learnTemp(env, today) {
     getJSON('https://previous-runs-api.open-meteo.com/v1/forecast?' + new URLSearchParams({
       latitude: ATWATER.lat, longitude: ATWATER.lon, elevation: ATWATER.elevM, start_date: start, end_date: today,
       hourly: [1, 2, 3, 4, 5, 6, 7].map(n => `temperature_2m_previous_day${n}`).join(','),
-      models: MODELS.map(m => m.id).join(','), temperature_unit: 'fahrenheit', timezone: 'GMT',
+      models: CAL_MODELS.join(','), temperature_unit: 'fahrenheit', timezone: 'GMT',
     })),
     getJSON('https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=1308:UT:SNTL&elements=TOBS&duration=HOURLY'
       + `&beginDate=${start}%2000:00&endDate=${today}%2023:00`),

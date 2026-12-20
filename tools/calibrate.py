@@ -27,7 +27,12 @@ FC_LAT, FC_LON, FC_ELEV_M = RESORT['point']['lat'], RESORT['point']['lon'], roun
 SN = RESORT['snotel']
 ST_LAT, ST_LON, ST_ELEV_M = SN['lat'], SN['lon'], round(SN['ft'] * FT)
 STATION = SN['triplet']
-MODELS = ['ncep_nbm_conus', 'ecmwf_ifs025', 'gfs_global', 'gem_seamless']
+# The four models the forecast blends (forecast-data.js MODELS), then the ECMWF ensemble's parent: its
+# runs are corrected with ECMWF 0.25°'s numbers, so those are still measured (but get no blend weight)
+BLEND = ['ncep_nbm_conus', 'ecmwf_aifs025_single', 'gfs_global', 'gem_seamless']
+MODELS = BLEND + ['ecmwf_ifs025']
+# Open-Meteo filed ECMWF's AI model as ecmwf_aifs025 until mid-2025, then as ecmwf_aifs025_single
+OLD_NAMES = {'ecmwf_aifs025_single': 'ecmwf_aifs025'}
 LEADS = range(1, 8)
 # Winter months only, when Alta's precipitation is mostly snow. The Previous Runs archive starts in 2024.
 SEASONS = [('2024-11-15', '2025-04-15'), ('2025-11-15', '2026-04-15'), ('2026-11-15', '2026-12-15')]
@@ -90,12 +95,16 @@ def observed_temps(start, end):
     return out
 
 
-def previous_runs(lat, lon, elev, var, start, end, unit=''):
-    hourly = [f'{var}_previous_day{n}' for n in LEADS]
+def previous_runs(lat, lon, elev, var, start, end, unit='', leads=LEADS):
+    hourly = [f'{var}_previous_day{n}' for n in leads]
     d = get('https://previous-runs-api.open-meteo.com/v1/forecast'
             f'?latitude={lat}&longitude={lon}&elevation={elev}&start_date={start}&end_date={end}'
-            f'&hourly={",".join(hourly)}&models={",".join(MODELS)}{unit}&timezone=GMT')
-    return d['hourly']
+            f'&hourly={",".join(hourly)}&models={",".join(MODELS + list(OLD_NAMES.values()))}{unit}&timezone=GMT')
+    h = d['hourly']
+    for new, old in OLD_NAMES.items():
+        for k in hourly:
+            h[f'{k}_{new}'] = [x if x is not None else y for x, y in zip(h[f'{k}_{new}'], h.pop(f'{k}_{old}'))]
+    return h
 
 
 def std_date(utc_key):
@@ -161,9 +170,9 @@ for m in MODELS:
 
 weights = {}
 for n in LEADS:
-    inv = {m: 1 / mae[m][n] for m in MODELS if mae[m][n]}
+    inv = {m: 1 / mae[m][n] for m in BLEND if mae[m][n]}
     s = sum(inv.values())
-    for m in MODELS:
+    for m in BLEND:
         weights.setdefault(m, {})[n] = round(inv.get(m, 0) / s, 3)
 
 # ---------- storm direction ----------
@@ -198,9 +207,7 @@ while a <= last:
     b = min(a + dt.timedelta(days=60), last)
     tobs = observed_temps(a.isoformat(), b.isoformat())
     h = previous_runs(ST_LAT, ST_LON, ST_ELEV_M, 'temperature_2m', a.isoformat(), b.isoformat(), '&temperature_unit=fahrenheit')
-    hp = get('https://previous-runs-api.open-meteo.com/v1/forecast'
-             f'?latitude={ST_LAT}&longitude={ST_LON}&elevation={ST_ELEV_M}&start_date={a}&end_date={b}'
-             f'&hourly=precipitation_previous_day1&models={",".join(MODELS)}&precipitation_unit=inch&timezone=GMT')['hourly']
+    hp = previous_runs(ST_LAT, ST_LON, ST_ELEV_M, 'precipitation', a.isoformat(), b.isoformat(), '&precipitation_unit=inch', leads=[1])
     for i, t in enumerate(h['time']):
         o = tobs.get(t)
         if o is None:

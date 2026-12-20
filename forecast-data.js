@@ -20,7 +20,7 @@ const TEMP_SPREAD_F = 1.8;
 
 const MODELS = [
   { id: 'ncep_nbm_conus', name: 'NBM', long: 'NOAA National Blend of Models', color: 'var(--s1)' },
-  { id: 'ecmwf_ifs025', name: 'ECMWF', long: 'European model (IFS 0.25°)', color: 'var(--s2)' },
+  { id: 'ecmwf_aifs025_single', name: 'ECMWF AI', long: 'European AI model (AIFS 0.25°)', color: 'var(--s2)' },
   { id: 'gfs_global', name: 'GFS', long: 'NOAA Global Forecast System', color: 'var(--s3)' },
   { id: 'gem_seamless', name: 'GEM', long: 'Canadian model (2.5 km HRDPS for the first two days)', color: 'var(--s4)' },
 ];
@@ -31,6 +31,10 @@ const ENSEMBLES = [
   { id: 'ecmwf_ifs025', suffix: 'ecmwf_ifs025_ensemble', parent: 'ecmwf_ifs025', maxLead: 7, name: 'ECMWF ensemble' },
   { id: 'gfs025', suffix: 'ncep_gefs025', parent: 'gfs_global', maxLead: 4, name: 'GFS ensemble' },
 ];
+// Every model with its own corrections: the blended ones and the ensembles' parents (ECMWF's AI model
+// replaced ECMWF 0.25° in the blend on 2026-12-20, but the ECMWF ensemble is still corrected with
+// ECMWF 0.25°'s numbers; tools/calibrate.py measures both)
+const CAL_MODELS = [...new Set([...MODELS.map(m => m.id), ...ENSEMBLES.map(e => e.parent)])];
 // Calibration is by lead day 1–7; later days reuse day 7
 const leadOf = hoursAhead => Math.min(7, Math.max(1, Math.ceil((hoursAhead + 1) / 24)));
 const factorAt = (calib, model, lead) => calib?.factors?.[model]?.[lead] ?? 1;
@@ -64,18 +68,18 @@ function tempBiasAt(calib, roll, model, lead, key, wet = false) {
 // `obs` maps UTC hour keys to Atwater °F. Shared by the worker and tools/backfill_scorecard.mjs.
 function rollingTempBias(prev, obs, asOf, days = 14) {
   const out = {}, from = asOf - days * 864e5;
-  for (const m of MODELS) {
-    out[m.id] = {};
+  for (const id of CAL_MODELS) {
+    out[id] = {};
     for (let lead = 1; lead <= 7; lead++) {
       const sum = Array(8).fill(0), n = Array(8).fill(0);
-      const f = prev[`temperature_2m_previous_day${lead}_${m.id}`];
+      const f = prev[`temperature_2m_previous_day${lead}_${id}`];
       prev.time.forEach((t, i) => {
         const ms = Date.parse(t + ':00Z');
         if (ms < from || ms >= asOf || f?.[i] == null || obs[t] == null) return;
         const blk = Math.floor(((new Date(ms).getUTCHours() - 7 + 24) % 24) / 3);
         sum[blk] += obs[t] - f[i]; n[blk]++;
       });
-      out[m.id][lead] = sum.map((v, k) => n[k] >= 10 ? Math.round(v / n[k] * 100) / 100 : null);
+      out[id][lead] = sum.map((v, k) => n[k] >= 10 ? Math.round(v / n[k] * 100) / 100 : null);
     }
   }
   return out;
@@ -494,6 +498,6 @@ function build({ data, errors }) {
 
 // When imported as a module (the worker), these become globals as they already are in the browser
 Object.assign(globalThis, {
-  POINT, ATWATER, loadResorts, resortById, TZ, DAYS, POWDER_IN, ENSEMBLE_FROM_DAY, TEMP_SPREAD_F, MODELS, ENSEMBLES, HOURLY_VARS, leadOf, tempBiasAt, rollingTempBias, mstOf, flowSector,
+  POINT, ATWATER, loadResorts, resortById, TZ, DAYS, POWDER_IN, ENSEMBLE_FROM_DAY, TEMP_SPREAD_F, MODELS, ENSEMBLES, CAL_MODELS, HOURLY_VARS, leadOf, tempBiasAt, rollingTempBias, mstOf, flowSector,
   localKey, dateOf, hourOf, addDays, dow, dom, skiDay, getJSON, omQuery, getForecast, fetchAll, build,
 });
