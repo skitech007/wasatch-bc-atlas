@@ -47,6 +47,7 @@ export default {
     const resort = RESORTS[url.searchParams.get('r') || 'alta'];
     if (url.pathname === '/api/report') return edgeCached(request, '/api/report', 900, altaReport);
     if (url.pathname === '/api/widget') return edgeCached(request, '/api/widget', 1800, () => widgetData(env));
+    if (url.pathname === '/api/nws-alerts' && resort) return edgeCached(request, `/api/nws-alerts?r=${resort.id}`, 120, () => nwsAlerts(resort));
     if (url.pathname === '/api/camtimes' && resort) return edgeCached(request, `/api/camtimes?r=${resort.id}`, 60, () => camTimes(resort));
     if (url.pathname === '/api/video' && resort?.video) return edgeCached(request, `/api/video?r=${resort.id}`, 1800, () => latestVideos(resort.video));
     if (url.pathname.startsWith('/api/push/')) return pushApi(request, env, url.pathname.slice(10));
@@ -79,7 +80,12 @@ async function pushApi(request, env, what) {
   if (what === 'subscribe') {
     if (!validSubscription(sub)) return new Response('Bad subscription', { status: 400 });
     const clean = { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } };
-    await env.SCORE.put(await subKey(sub.endpoint), JSON.stringify({ sub: clean, at: new Date().toISOString() }));
+    const key = await subKey(sub.endpoint);
+    // quiet: a phone with alerts on checking in as the app opens (alerts.js); it goes back on the list
+    // if it's missing, with no message
+    if (body.quiet && await env.SCORE.get(key)) return json({ ok: true });
+    await env.SCORE.put(key, JSON.stringify({ sub: clean, at: new Date().toISOString() }));
+    if (body.quiet) return json({ ok: true, added: true });
     const status = await send(env, clean, { title: 'Powder alerts on', body: `Alta ${ALERT_IN}"+`, url: '/forecast?r=alta', tag: 'alerts-on' }).catch(() => 0);
     return json({ ok: true, status });
   }
@@ -106,7 +112,7 @@ async function morningAlert(env) {
     // only this morning's report (Alta's local time); before it's out, the next run tries again
     if (!r?.at || r.at.slice(0, 10) !== today || +r.at.slice(11, 13) < 4) return null;
     if (!(r.last24 >= ALERT_IN)) return null;
-    return { title: `Alta ${r.last24}" overnight`, body: [r.storm != null ? `Storm ${r.storm}"` : null, r.base != null ? `Base ${r.base}"` : null].filter(Boolean).join(' · '), url: '/forecast?r=alta', tag: `am-${today}` };
+    return { title: `Alta ${r.last24}" in 24 h`, body: [r.storm != null ? `Storm ${r.storm}"` : null, r.base != null ? `Base ${r.base}"` : null].filter(Boolean).join(' · '), url: '/forecast?r=alta', tag: `am-${today}` };
   });
 }
 async function eveningAlert(env) {
@@ -453,6 +459,15 @@ async function edgeCached(request, path, maxAge, make) {
   const res = json(body, maxAge);
   await cache.put(key, res.clone());
   return res;
+}
+
+// NWS alerts at a resort, for a phone the NWS server hasn't answered (forecast-data.js getAlerts): the
+// same GeoJSON, cut to the fields the page shows
+async function nwsAlerts(r) {
+  const res = await fetch(`https://api.weather.gov/alerts/active?point=${r.point.lat},${r.point.lon}`, { headers: { ...UA, Accept: 'application/geo+json' }, signal: AbortSignal.timeout(10000) });
+  if (!res.ok) throw new Error(`${res.status} from api.weather.gov`);
+  const { features } = await res.json();
+  return { features: features.map(({ properties: { event, description, senderName, ends, expires } }) => ({ properties: { event, description, senderName, ends, expires } })) };
 }
 
 // Alta's snow report, from the data alta.com/weather builds its page from (window.Alta): snow in the

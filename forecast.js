@@ -513,8 +513,15 @@ document.addEventListener('focusin', ev => {
 document.addEventListener('focusout', hideTip);
 
 // ---------- boot ----------
+// What each source is called when it's down; the first four make up the snow forecast
+const SOURCE = { det: 'models', ens: 'ensembles', nws: 'NWS forecast', calib: 'calibration', alerts: 'NWS alerts', afd: 'NWS discussion' };
+const BLEND = ['det', 'ens', 'nws', 'calib'];
+let shown = null;     // the forecast on screen
+let loading = false;
 async function load(force) {
-  let saved = null;
+  if (loading) return;
+  loading = true;
+  let saved = shown;
   $('status').textContent = 'Loading…';
   $('refresh').classList.add('spin');
   try {
@@ -528,7 +535,8 @@ async function load(force) {
       const down = errs.filter(([k]) => !OPTIONAL.includes(k));
       $('status').innerHTML = [`${ft(R.point.ft)} ft`, res.saved ? `saved ${when} · updating…` : `updated ${when}`, ...(down.length ? [`<span class="warn">${down.length} source${down.length > 1 ? 's' : ''} down</span>`] : [])]
         .map(t => `<span class="part">${t}</span>`).join('');
-      if (!res.saved) $('alerts').insertAdjacentHTML('beforeend', down.length ? `<div class="alert"><b>Some sources didn't answer:</b> ${esc(down.map(([k]) => k).join(', '))}. The rest of the blend is shown.</div>` : '');
+      if (!res.saved) $('alerts').insertAdjacentHTML('beforeend', down.length ? `<div class="alert"><b>Didn't load:</b> ${esc(down.map(([k]) => SOURCE[k] || k).join(', '))}${down.some(([k]) => BLEND.includes(k)) ? '. The rest of the blend is shown.' : ''}</div>` : '');
+      shown = res;
       window.resortForecast = b; // handy for poking at numbers in the console
     };
     // A saved forecast too old to reuse is drawn at once, then replaced; if the fresh one fails it stays
@@ -545,9 +553,17 @@ async function load(force) {
     ['periods', 'hourly'].forEach(id => { $(id).innerHTML = ''; });
     console.error(e);
   } finally {
+    loading = false;
     $('refresh').classList.remove('spin');
   }
 }
+// The Home Screen app comes back with the page as it was left, so a forecast past CACHE_MIN, or one
+// missing a source, loads again
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !shown) return;
+  const age = Date.now() - shown.at, down = Object.keys(shown.errors).some(k => !OPTIONAL.includes(k));
+  if (age > CACHE_MIN * 60e3 || (down && age > 60e3)) load(false);
+});
 
 // ---------- tabs: Snow, Hourly, Cams, Report, Models. The hash keeps the tab on reload; replacing it
 // rather than adding history means Back still goes to the resort list ----------

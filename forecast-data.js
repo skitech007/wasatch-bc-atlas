@@ -197,6 +197,18 @@ async function getEnsemble(query) {
   catch (e) { return viaSite('ensemble', query).catch(() => { throw e; }); }
 }
 
+// NWS alerts for the resort's point. The alerts server is slower than the rest of api.weather.gov (3 to
+// 5 s, and no answer in 12 s on 2026-12-21), so with no answer in 2.5 s this site's copy
+// (worker/index.js nwsAlerts, kept 2 min) is asked too and the first answer wins.
+function getAlerts(r) {
+  let done = false;
+  const direct = getJSON(`https://api.weather.gov/alerts/active?point=${r.point.lat},${r.point.lon}`).then(j => { done = true; return j; });
+  if (!OM_PROXY) return direct;
+  const wait = new Promise(go => { setTimeout(go, 2500); direct.catch(go); });
+  const site = wait.then(() => done ? direct : getJSON(`api/nws-alerts?r=${r.id}`)).then(j => { if (!j.features) throw new Error(j.error || 'no alerts'); return j; });
+  return Promise.any([direct, site]).catch(() => direct);
+}
+
 // onSaved(forecast): called first with the last saved forecast when it's too old to use as is but
 // under SAVED_MAX_H, so the page can draw it at once (marked saved: true): on one bar of signal the
 // fresh fetch can take 20 s or fail.
@@ -222,7 +234,7 @@ async function fetchAll(force, resortId = 'alta', onSaved) {
     det: getForecast(omQuery({ hourly: HOURLY_VARS.join(','), models: MODELS.map(m => m.id).join(','), past_days: 1 }, pt)),
     ens: getEnsemble(omQuery({ hourly: 'precipitation,temperature_2m', models: ENSEMBLES.map(e => e.id).join(','), past_days: 1 }, pt)),
     nws: getJSON(`https://api.weather.gov/gridpoints/${r.nws}`),
-    alerts: getJSON(`https://api.weather.gov/alerts/active?point=${pt.lat},${pt.lon}`),
+    alerts: getAlerts(r),
     // Forecast discussion from the resort's NWS office (SLC, or REV for Palisades Tahoe)
     afd: getJSON(`https://api.weather.gov/products/types/AFD/locations/${r.nws.split('/')[0]}`).then(l => getJSON(l['@graph'][0]['@id'])),
     snotel: getJSON(`https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=${r.snotel.triplet}&elements=SNWD,WTEQ,PREC,TOBS&duration=DAILY`

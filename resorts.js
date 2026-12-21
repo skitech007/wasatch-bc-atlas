@@ -80,5 +80,10 @@ $('list').addEventListener('click', ev => {
   render();
 });
 $('refresh').onclick = () => load(true);
+// The Home Screen app comes back with the page as it was left: forecasts past CACHE_MIN load again
+document.addEventListener('visibilitychange', () => {
+  const ats = Object.values(got).map(g => g.raw?.at).filter(Boolean);
+  if (!document.hidden && ats.length && Date.now() - Math.min(...ats) > CACHE_MIN * 60e3) load(false);
+});
 $('legend').innerHTML = snowLegend();
 load(false);
