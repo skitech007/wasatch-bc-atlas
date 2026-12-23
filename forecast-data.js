@@ -116,16 +116,20 @@ const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const dow = d => DOW[new Date(d + 'T12:00:00Z').getUTCDay()];
 const dom = d => +d.slice(8, 10);
 const hourLabel = h => h === 0 ? '12a' : h < 12 ? `${h}a` : h === 12 ? '12p' : `${h - 12}p`;
+// An hour's snow and water fell in the hour ENDING at its key (Open-Meteo's and Alta's plot alike), so
+// the 18:00 hour (5 to 6 pm) closes the day and the 06:00 hour closes the night. For the day or
+// period a clock time is in, ask for the key of the hour it ends (build's endKey).
 // OpenSnow's convention: a day's snow is the night before plus the day itself (6 pm to 6 pm)
-const skiDay = k => hourOf(k) >= 18 ? addDays(dateOf(k), 1) : dateOf(k);
+const skiDay = k => hourOf(k) > 18 ? addDays(dateOf(k), 1) : dateOf(k);
 // 12-hour periods: day 6 am–6 pm, night 6 pm–6 am (named for the evening it starts)
 function periodOf(k) {
   const h = hourOf(k), d = dateOf(k);
-  if (h >= 6 && h < 18) return `${d}D`;
-  return `${h >= 18 ? d : addDays(d, -1)}N`;
+  if (h > 6 && h <= 18) return `${d}D`;
+  return `${h > 18 ? d : addDays(d, -1)}N`;
 }
 
 // NWS grid values cover ranges like "2026-10-20T22:00:00+00:00/PT2H"; spread them onto local hours.
+// An amount (spread) goes on the key each hour ends at, like the models' hours.
 function expandNws(series, { spread = false, scale = 1, tz = TZ } = {}) {
   const out = {};
   for (const { validTime, value } of series?.values || []) {
@@ -134,7 +138,7 @@ function expandNws(series, { spread = false, scale = 1, tz = TZ } = {}) {
     const m = dur.match(/P(?:(\d+)D)?(?:T(?:(\d+)H)?)?/);
     const hours = (+(m[1] || 0)) * 24 + (+(m[2] || 0)) || 1;
     const t0 = new Date(start).getTime();
-    for (let i = 0; i < hours; i++) out[localKey(new Date(t0 + i * 3600e3), tz)] = value * scale / (spread ? hours : 1);
+    for (let i = 0; i < hours; i++) out[localKey(new Date(t0 + (spread ? i + 1 : i) * 3600e3), tz)] = value * scale / (spread ? hours : 1);
   }
   return out;
 }
@@ -197,15 +201,23 @@ async function getEnsemble(query) {
   catch (e) { return viaSite('ensemble', query).catch(() => { throw e; }); }
 }
 
-// NWS alerts for the resort's point. The alerts server is slower than the rest of api.weather.gov (3 to
-// 5 s, and no answer in 12 s on 2026-12-21), so with no answer in 2.5 s this site's copy
-// (worker/index.js nwsAlerts, kept 2 min) is asked too and the first answer wins.
-function getAlerts(r) {
+// The three things the page takes from the NWS: the resort's grid cell (a 200 kB file), its alerts and
+// the office's forecast discussion. api.weather.gov at times doesn't answer a phone (alerts on
+// 2026-12-21, the grid on 12-22, 12 s each), so with no answer in 2.5 s this site's copy
+// (worker/index.js nwsCopy: only the fields used, a few kB) is asked too and the first answer wins.
+const NWS_API = 'https://api.weather.gov/';
+const NWS = {
+  grid: r => getJSON(`${NWS_API}gridpoints/${r.nws}`),
+  alerts: r => getJSON(`${NWS_API}alerts/active?point=${r.point.lat},${r.point.lon}`),
+  // Salt Lake City, or Reno for Palisades Tahoe
+  afd: r => getJSON(`${NWS_API}products/types/AFD/locations/${r.nws.split('/')[0]}`).then(l => getJSON(l['@graph'][0]['@id'])),
+};
+function getNws(what, r) {
   let done = false;
-  const direct = getJSON(`https://api.weather.gov/alerts/active?point=${r.point.lat},${r.point.lon}`).then(j => { done = true; return j; });
+  const direct = NWS[what](r).then(j => { done = true; return j; });
   if (!OM_PROXY) return direct;
   const wait = new Promise(go => { setTimeout(go, 2500); direct.catch(go); });
-  const site = wait.then(() => done ? direct : getJSON(`api/nws-alerts?r=${r.id}`)).then(j => { if (!j.features) throw new Error(j.error || 'no alerts'); return j; });
+  const site = wait.then(() => done ? direct : getJSON(`api/nws/${what}?r=${r.id}`)).then(j => { if (j.error) throw new Error(j.error); return j; });
   return Promise.any([direct, site]).catch(() => direct);
 }
 
@@ -233,10 +245,9 @@ async function fetchAll(force, resortId = 'alta', onSaved) {
     // From yesterday, so today's ski day has its evening before (6 pm to midnight) too
     det: getForecast(omQuery({ hourly: HOURLY_VARS.join(','), models: MODELS.map(m => m.id).join(','), past_days: 1 }, pt)),
     ens: getEnsemble(omQuery({ hourly: 'precipitation,temperature_2m', models: ENSEMBLES.map(e => e.id).join(','), past_days: 1 }, pt)),
-    nws: getJSON(`https://api.weather.gov/gridpoints/${r.nws}`),
-    alerts: getAlerts(r),
-    // Forecast discussion from the resort's NWS office (SLC, or REV for Palisades Tahoe)
-    afd: getJSON(`https://api.weather.gov/products/types/AFD/locations/${r.nws.split('/')[0]}`).then(l => getJSON(l['@graph'][0]['@id'])),
+    nws: getNws('grid', r),
+    alerts: getNws('alerts', r),
+    afd: getNws('afd', r),
     snotel: getJSON(`https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=${r.snotel.triplet}&elements=SNWD,WTEQ,PREC,TOBS&duration=DAILY`
       + `&beginDate=${addDays(today, -31)}&endDate=${today}`, 8000),
   };
@@ -275,6 +286,7 @@ function build({ data, errors }) {
   // Open-Meteo answers in the time zone it was asked for, which is the resort's
   const tz = data.det.timezone || TZ;
   const nowKey = localKey(new Date(), tz);
+  const endKey = localKey(new Date(Date.now() + 3600e3), tz);   // the hour under way, by when it ends
   const today = dateOf(nowKey);
   const snowLevel = expandNws(data.nws?.snowLevel, { scale: 3.28084, tz });
   const nwsSnow = expandNws(data.nws?.snowfallAmount, { spread: true, scale: 1 / 25.4, tz });
@@ -471,7 +483,7 @@ function build({ data, errors }) {
 
   // 12-hour periods, starting with the one we're in
   const periods = [];
-  const firstPer = periodOf(nowKey);
+  const firstPer = periodOf(endKey);
   const perKeys = [...new Set(hours.map(h => periodOf(h.t)))];
   for (const pk of perKeys.slice(perKeys.indexOf(firstPer), perKeys.indexOf(firstPer) + DAYS * 2)) {
     const hs = hours.filter(h => periodOf(h.t) === pk);
@@ -504,7 +516,7 @@ function build({ data, errors }) {
 
   return {
     hours: hours.filter(h => dateOf(h.t) >= today && dateOf(h.t) < addDays(today, DAYS)), allHours: hours,
-    days, periods, nowKey, today, calib, windFactor, memberCount: members.length,
+    days, periods, nowKey, today, skiToday: skiDay(endKey), calib, windFactor, memberCount: members.length,
   };
 }
 

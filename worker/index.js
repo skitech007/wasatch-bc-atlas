@@ -20,7 +20,7 @@ import calib from '../data/alta_calibration.json';
 import resortsCfg from '../data/resorts.json';
 import { validSubscription, subKey, vapidPublic, send, sendAll } from './push.js';
 
-const { MODELS, ENSEMBLES, CAL_MODELS, POINT, ATWATER, TZ, HOURLY_VARS, omQuery, getJSON, getForecast, build, rollingTempBias, localKey, dateOf, addDays, skiDay } = globalThis;
+const { MODELS, ENSEMBLES, CAL_MODELS, POINT, ATWATER, TZ, HOURLY_VARS, omQuery, getJSON, getForecast, build, rollingTempBias, localKey, dateOf, addDays } = globalThis;
 const LEADS = [1, 2, 3, 4, 5, 6, 7];
 const WIND_STATION = 'HDP';     // Hidden Peak, 11,000 ft, the nearest ridgetop wind in the NWS feed
 const WIND_MIN_DAYS = 14;       // matched days before the wind correction switches on
@@ -47,7 +47,8 @@ export default {
     const resort = RESORTS[url.searchParams.get('r') || 'alta'];
     if (url.pathname === '/api/report') return edgeCached(request, '/api/report', 900, altaReport);
     if (url.pathname === '/api/widget') return edgeCached(request, '/api/widget', 1800, () => widgetData(env));
-    if (url.pathname === '/api/nws-alerts' && resort) return edgeCached(request, `/api/nws-alerts?r=${resort.id}`, 120, () => nwsAlerts(resort));
+    const nws = url.pathname.match(/^\/api\/nws\/(grid|alerts|afd)$/)?.[1];
+    if (nws && resort) return edgeCached(request, `/api/nws/${nws}?r=${resort.id}`, nws === 'alerts' ? 120 : 600, () => nwsCopy(nws, resort));
     if (url.pathname === '/api/camtimes' && resort) return edgeCached(request, `/api/camtimes?r=${resort.id}`, 60, () => camTimes(resort));
     if (url.pathname === '/api/video' && resort?.video) return edgeCached(request, `/api/video?r=${resort.id}`, 1800, () => latestVideos(resort.video));
     if (url.pathname.startsWith('/api/push/')) return pushApi(request, env, url.pathname.slice(10));
@@ -112,7 +113,7 @@ async function morningAlert(env) {
     // only this morning's report (Alta's local time); before it's out, the next run tries again
     if (!r?.at || r.at.slice(0, 10) !== today || +r.at.slice(11, 13) < 4) return null;
     if (!(r.last24 >= ALERT_IN)) return null;
-    return { title: `Alta ${r.last24}" in 24 h`, body: [r.storm != null ? `Storm ${r.storm}"` : null, r.base != null ? `Base ${r.base}"` : null].filter(Boolean).join(' · '), url: '/forecast?r=alta', tag: `am-${today}` };
+    return { title: `Alta ${r.last24}" in 24 h`, body: [r.storm > r.last24 ? `Storm ${r.storm}"` : null, r.base != null ? `Base ${r.base}"` : null].filter(Boolean).join(' · '), url: '/forecast?r=alta', tag: `am-${today}` };
   });
 }
 async function eveningAlert(env) {
@@ -461,13 +462,26 @@ async function edgeCached(request, path, maxAge, make) {
   return res;
 }
 
-// NWS alerts at a resort, for a phone the NWS server hasn't answered (forecast-data.js getAlerts): the
-// same GeoJSON, cut to the fields the page shows
-async function nwsAlerts(r) {
-  const res = await fetch(`https://api.weather.gov/alerts/active?point=${r.point.lat},${r.point.lon}`, { headers: { ...UA, Accept: 'application/geo+json' }, signal: AbortSignal.timeout(10000) });
-  if (!res.ok) throw new Error(`${res.status} from api.weather.gov`);
-  const { features } = await res.json();
-  return { features: features.map(({ properties: { event, description, senderName, ends, expires } }) => ({ properties: { event, description, senderName, ends, expires } })) };
+// The NWS's grid, alerts or discussion for a resort, for a phone api.weather.gov hasn't answered
+// (forecast-data.js getNws): the same JSON, cut to the fields the page uses
+async function nwsCopy(what, r) {
+  const get = async url => {
+    const res = await fetch(url, { headers: { ...UA, Accept: 'application/geo+json, application/ld+json' }, signal: AbortSignal.timeout(8000) });
+    if (!res.ok) throw new Error(`${res.status} from api.weather.gov`);
+    return res.json();
+  };
+  const api = 'https://api.weather.gov/';
+  if (what === 'grid') {
+    const { snowLevel, snowfallAmount, probabilityOfPrecipitation, updateTime } = (await get(`${api}gridpoints/${r.nws}`)).properties;
+    return { properties: { snowLevel, snowfallAmount, probabilityOfPrecipitation, updateTime } };
+  }
+  if (what === 'alerts') {
+    const { features } = await get(`${api}alerts/active?point=${r.point.lat},${r.point.lon}`);
+    return { features: features.map(({ properties: { event, description, senderName, ends, expires } }) => ({ properties: { event, description, senderName, ends, expires } })) };
+  }
+  const list = await get(`${api}products/types/AFD/locations/${r.nws.split('/')[0]}`);
+  const { productText, issuanceTime } = await get(list['@graph'][0]['@id']);
+  return { productText, issuanceTime };
 }
 
 // Alta's snow report, from the data alta.com/weather builds its page from (window.Alta): snow in the
@@ -516,7 +530,7 @@ async function widgetData(env) {
     avalanche(env).catch(() => null),
   ]);
   const b = build({ data: { calib, det, ens, corrections: corrections || {}, report } });
-  const from = b.days.findIndex(d => d.date === skiDay(b.nowKey));
+  const from = b.days.findIndex(d => d.date === b.skiToday);
   const z = avy?.zone;
   return {
     at: new Date().toISOString(), today: b.today,

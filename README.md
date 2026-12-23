@@ -63,7 +63,7 @@ No invented data. Every number comes from one of these sources:
 | Resort forecast points | Alta: the original point (40.5884, −111.6386, 9,895 ft). Others: on the OpenStreetMap ski-area outline at the height halfway between base and peak, from AWS Terrain Tiles |
 | Base and peak heights, opening days | Ski Utah resort pages and its 2026–27 opening-dates list (Oct 1, 2026) |
 | Live cams | Alta's and Snowbird's own cam pictures (Alta: alta.com/weather, its DigitalOcean and PrismCam feeds; Snowbird: snowbird.com webcams, HDRelay), shown as published and reloaded every minute; Brighton's and Solitude's own YouTube live streams, in YouTube's player; Palisades Tahoe's cams load inside its own page, so the app links there |
-| Snow level, NWS snow, alerts (through the Worker's `/api/nws-alerts` when the NWS server is slow), forecast discussion | NWS api.weather.gov, each resort's grid cell (Alta SLC 108,167; Snowbird 107,166; Brighton 110,166; Solitude 109,167) |
+| Snow level, NWS snow, alerts, forecast discussion (through the Worker's `/api/nws/` copies when the NWS server is slow) | NWS api.weather.gov, each resort's grid cell (Alta SLC 108,167; Snowbird 107,166; Brighton 110,166; Solitude 109,167) |
 | Observed snow | Each resort's SNOTEL (above), fetched live |
 | Past 15 days (swipe back on Next 15 days) | Alta: its mid-mountain plot's daily new snow (Alta's report, `/api/report`). Other resorts: their SNOTEL's daily snow-depth gain, as on What fell (fresh snow settles, so it can run under what fell) |
 | Resort card backgrounds | Shaded relief from AWS Terrain Tiles (Terrarium; USGS 3DEP in the US), zoom 13 around each forecast point, lit from the northwest (`tools/resort_relief.py`) |
@@ -103,7 +103,7 @@ The app shows the numbers only; this is the method behind them (it used to sit b
 8. **Everything else** (temperature, feels like, wind, cloud, freezing level) is the weighted blend of the four models; snow level is the NWS grid's, for about 7 days. Wind at Alta is corrected nightly against Hidden Peak.
 9. **Hours already gone (Alta).** Each hour Alta's mid-mountain plot (9,662 ft) has measured counts its new snow and water instead of the forecast's, for every model, ensemble run and the NWS line alike, so a day under way is what fell so far plus the forecast for the rest. The plot's last 25 hours come with Alta's report (`/api/report`, `hourly`); the models are fetched from the day before so today's evening before (6 pm to midnight) is in it.
 
-Bars are blue when at least 85% of the water falls as snow, green when at most 15% does, purple in between, orange for any 6"+ day. Days run 6 pm to 6 pm.
+Bars are blue when at least 85% of the water falls as snow, green when at most 15% does, purple in between, orange for any 6"+ day. Days run 6 pm to 6 pm; each hour's snow and water is what fell in the hour ending then, so the 6 pm hour closes the day.
 
 ## Checked and not used
 

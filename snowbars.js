@@ -84,14 +84,15 @@ function next15(b, past = [], { stacked = false } = {}) {
   }).join('')}</div></div>`;
 }
 // Fade a strip's edges while there are more days off screen to swipe to. A strip with past days opens
-// at today the first time it's fitted (data-at keeps a position a redraw should go back to)
+// at today the first time it's fitted (data-at keeps a position a redraw should go back to). On a tab
+// that isn't showing it has no width to scroll, so it waits for the fit when the tab opens
 const fitStrip = s => {
   s.classList.toggle('at-end', s.scrollLeft + s.clientWidth >= s.scrollWidth - 4);
   s.classList.toggle('at-start', s.scrollLeft <= 4);
 };
 function openAtToday(s) {
   const now = s.querySelector('.tl-col.now');
-  if (!now || s.dataset.opened) return;
+  if (!now || s.dataset.opened || !s.clientWidth) return;
   s.dataset.opened = '1';
   const target = now.getBoundingClientRect().left - s.getBoundingClientRect().left + s.scrollLeft - parseFloat(getComputedStyle(s).paddingLeft);
   // On a screen wider than the forecast, room after the last day so today can still sit at the left

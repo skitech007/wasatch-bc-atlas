@@ -145,7 +145,7 @@ def alta():
             if w == 'T': out[d] = 0.0
             elif w not in ('M', 'S') and not w[-1].isalpha(): out[d] = float(w)
         return out
-    ski_day = lambda t: add(t[:10], 1) if int(t[11:13]) >= 18 else t[:10]   # forecast-data.js skiDay
+    ski_day = lambda t: add(t[:10], 1) if int(t[11:13]) > 18 else t[:10]   # forecast-data.js skiDay
     r = RESORTS[0]
     fc, flow, obs, season_of = load(r['point'], ski_day, 'America%2FDenver', (1, 2), coop)
     rules = {
