@@ -13,7 +13,7 @@ const FACES = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], faceOf = a => FACES[
 const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const I = {
   cam: svg('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.4"/>'), fly: svg('<path d="M7 5l12 7-12 7z"/>'), stop: svg('<path d="M7 7h10v10H7z"/>'),
-  close: svg('<path d="M6 6l12 12M18 6L6 18"/>'), warn: svg('<path d="M12 3.5l9 16H3z"/><path d="M12 10v4M12 17v.01"/>'), eye: svg('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
+  up: svg('<path d="M12 20V5M6 11l6-6 6 6"/>'), gate: svg('<path d="M5 21V5M19 21V5M5 9h14M5 14h14"/>'), close: svg('<path d="M6 6l12 12M18 6L6 18"/>'), warn: svg('<path d="M12 3.5l9 16H3z"/><path d="M12 10v4M12 17v.01"/>'), eye: svg('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
 };
 const sign = d => `<span class="sg d${d}" aria-hidden="true"><i></i>${d === 3 ? '<i></i>' : ''}</span>`;
 
@@ -210,7 +210,7 @@ marks.forEach(m => { const p = m.p; m.p = () => m.show() ? p() : [0, -9999, 0]; 
 /* ---------- taps ---------- */
 function tap(x, y) {
   const l = LB.filter(q => q.p && q.box && (q.run || q.place) && x > q.box[0] - 5 && x < q.box[2] + 5 && y > q.box[1] - 6 && y < q.box[3] + 6).sort((a, b) => b.pr - a.pr)[0];
-  if (l?.place) return pickPlace(l.place);
+  if (l?.place) return pickPlace(l.place, true);
   if (l?.run) return pickRun(l.run, false, l.pin);
   const h = S.hit(S.eye, S.ray(x, y)); let best = null, bd = 13;
   if (S.on.runs) for (const r of D.runs) for (let i = 1; i < r.pts.length; i++) { const a = S.project(r.pts[i - 1]), b = S.project(r.pts[i]); if (!a || !b || a[2] > (h ? h[3] : 9e9) + 60) continue; const vx = b[0] - a[0], vy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * vx + (y - a[1]) * vy) / (vx * vx + vy * vy || 1))), d = Math.hypot(a[0] + vx * t - x, a[1] + vy * t - y); if (d < bd) { bd = d; best = r; } }
@@ -270,20 +270,33 @@ function profile(r) {
   for (let i = 0; i < n; i++) s += `<path d="M${X(i).toFixed(1)} 54V${Y(y[i]).toFixed(1)}L${X(i + 1).toFixed(1)} ${Y(y[i + 1]).toFixed(1)}V54z" fill="${g[i] >= 45 ? '#b0008a' : g[i] >= 40 ? '#e0301e' : g[i] >= 35 ? '#ff7a1a' : g[i] >= 30 ? '#ffc400' : g[i] >= 20 ? '#4aa3ff' : '#2bb673'}"/>`;
   return `<svg class="a3-prof" viewBox="0 0 300 54" preserveAspectRatio="none" aria-hidden="true">${s}</svg>`;
 }
+// Gates: the runs behind each, and the mapped lines that lead there from it
+const gatesOf = id => { for (const want of [g => g.to.some(t => t[1] === id || t[2] === id), g => g.way.some(w => w.replace(/^-/, '') === id)]) { const l = D.pics.flatMap((p, i) => { const g = p.gates?.findIndex(want) ?? -1; return g < 0 ? [] : [{ p, g, i, ...p.gates[g] }]; }); if (l.length) return l; } return []; };
+const goal = id => D.pics.flatMap(p => p.gates || []).flatMap(g => g.to).find(t => t[2] && (t[1] === id || t[2] === id)), isHike = id => goal(id)?.[2] === id;
+function wayIn(p, way) {
+  const near = (l, a) => { let k = 0, best = 1e9; l.forEach((q, i) => { const d = Math.hypot(q[0] - a[0], q[1] - a[1]); if (d < best) { best = d; k = i; } }); return k; };
+  let q = []; for (const n of way) { const r = D.runs.find(r => r.id === n.replace(/^-/, '')); if (!r) continue; const l = n[0] === '-' ? [...r.p].reverse() : r.p; q = [...(q.length ? q.slice(0, near(q, l[0]) + 1) : []), ...l]; }
+  return q.length ? [p.at, ...q.slice(near(q, p.at) + 1)] : null;
+}
 function pickRun(r, fly = true, photo = false) {
   stopFly(); picked = r; S.pick = r; tapPt = null; S.setLines('way', []); follow(false);
-  mini(false); snapFor = { id: r.id }; shown = picsOf(r.id); if (photo && !shown.length) shown = [{ src: view3d(r), t: '3D' }];
+  mini(false); snapFor = { id: r.id }; shown = picsOf(r.id); const via = gatesOf(r.id); for (const v of via) if (v.to.length < 4) shown = [...shown, v.p.pics[v.pic]]; if (photo && !shown.length) shown = [{ src: view3d(r), t: '3D' }];
   const c = $('card'), len = r.len > 5280 ? `${(r.len / 5280).toFixed(1)} mi` : `${num(r.len)} ft`;
   c.innerHTML = head(r.n || 'Unnamed line', r.off ? 'Not on the trail map' : r.t && !/travers/i.test(r.n) ? 'Traverse' : r.g ? 'Groomed' : '', r.d, r.off)
-    + (shown.length ? strip(shown) : '')
-    + `<div class="a3-tiles">${tile(len, 'Length')}${tile(`${num(Math.max(0, r.vert))} ft`, 'Drop')}${tile(`${r.max}°`, 'Steepest', steep(r.max))}${tile(r.cliff ? `${r.cliff[0]} ft` : 'None', 'Cliff beside', r.cliff ? 'bad' : 'good')}</div>${shown.length ? '' : profile(r)}`
+    + (shown.length ? strip(shown) : '') + (via.length ? `<div class="a3-to">${via.map(v => `<button data-a="gate" data-p="${v.i}" data-g="${v.g}">${I.gate}${esc(v.n)} ${v.p.kind}</button>`).join('')}${goal(r.id)?.[1] === r.id ? `<button data-a="to" data-id="${esc(goal(r.id)[2])}">${I.up}Hike</button>` : ''}</div>` : '')
+    + (goal(r.id)?.[3] ? `<div class="a3-alert">${I.warn}${esc(goal(r.id)[3])}</div>` : '')
+    + `<div class="a3-tiles">${tile(len, 'Length')}${tile(`${num(Math.max(0, r.vert))} ft`, isHike(r.id) ? 'Climb' : 'Drop')}${tile(`${r.max}°`, 'Steepest', steep(r.max))}${tile(r.cliff ? `${r.cliff[0]} ft` : 'None', 'Cliff beside', r.cliff ? 'bad' : 'good')}</div>${shown.length ? '' : profile(r)}`
     + `<div class="a3-acts"><button class="go" data-a="fly">${I.fly}Fly it</button><button data-a="eye">${I.eye}Entrance</button><button class="cam" data-a="snap" aria-label="Add a photo">${I.cam}</button></div>`;
   c.hidden = false; if (fly) frameRun(r); layout(); moveLabels(); touch();
 }
 // a gate, a landmark or a photo of mine, with no line of its own
-function pickPlace(p) {
+let atGate = null;
+function pickPlace(p, fly = false, g = p.gates ? p.gates.length - 1 : 0) {
   stopFly(); mini(false); picked = null; S.pick = null; S.setLines('way', []); follow(false); tapPt = null; snapFor = p.id ? { at: p.at } : { id: p.n }; shown = p.id ? [p] : picsOf(p.n);
-  const c = $('card'); c.innerHTML = head(p.n || 'My photo', `${num((S.y(...p.at) + A3.Z0) * FT)} ft`) + strip(shown) + `<div class="a3-acts"><button class="go" data-a="spot" data-x="${p.at[0]}" data-z="${p.at[1]}">Way down</button><button class="cam" data-a="snap" aria-label="Add a photo">${I.cam}</button></div>`; c.hidden = false; layout(); moveLabels(); touch();
+  atGate = p; const gate = p.gates?.[g]; if (gate) shown = [...shown.filter(q => !p.pics.includes(q)), p.pics[gate.pic], ...p.pics.filter((_, i) => i !== gate.pic)]; const way = gate && wayIn(p, gate.way); if (way) { S.setLines('way', [{ p: way, c: [0, 232, 190], w: 46, step: 6, up: 1.4 }]); const a = way[0], b = way.at(-1); if (fly) goTo({ x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, d: Math.hypot(b[0] - a[0], b[1] - a[1]) * (W < H ? 2 : 1.5), az: Math.atan2(b[0] - a[0], -(b[1] - a[1])) / RAD, tilt: 42 }); } else if (gate && fly) goTo({ x: p.at[0], z: p.at[1] - 40, d: 260, az: 350, tilt: 40 });
+  const c = $('card'); c.innerHTML = head(p.n || 'My photo', gate?.tip || `${num((S.y(...p.at) + A3.Z0) * FT)} ft`) + strip(shown)
+    + (gate ? `<div class="a3-gates">${p.gates.map((q, i) => `<div${i === g ? ' class="on"' : ''}><button data-a="gate" data-g="${i}" aria-pressed="${i === g}">${esc(q.n)}</button><div>${q.to.map(t => `<button data-a="to" data-id="${esc(t[1])}">${esc(t[0])}${t[2] ? I.up : ''}</button>`).join('')}</div></div>`).join('')}</div>` : '')
+    + `<div class="a3-acts">${way ? `<button class="go" data-a="flyway">${I.fly}Fly it</button>` : `<button class="go" data-a="spot" data-x="${p.at[0]}" data-z="${p.at[1]}">Way down</button>`}<button class="cam" data-a="snap" aria-label="Add a photo">${I.cam}</button></div>`; c.hidden = false; layout(); moveLabels(); touch();
 }
 function frameRun(r) {
   const P = r.pts; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of P) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]); }
@@ -315,8 +328,9 @@ function flyLine(P, btn) {
 }
 $('card').addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b) { if (!flying) mini(false); return; } const a = b.dataset.a;
-  if (a === 'close') clearPick(); else if (a === 'fly') flyLine(picked.pts, b); else if (a === 'flyway') { const l = S.lines.way?.list[0]; if (l) flyLine(l.pts, b); }
+  if (a === 'close') clearPick(); else if (a === 'fly') flyLine(isHike(picked.id) ? [...picked.pts].reverse() : picked.pts, b); else if (a === 'flyway') { const l = S.lines.way?.list[0]; if (l) flyLine(l.pts, b); }
   else if (a === 'eye') { stopFly(); mini(true); goTo(entrance(picked), 1500); } else if (a === 'snap') $('snap').click();
+  else if (a === 'gate') { pickPlace(D.pics[b.dataset.p] || atGate, true, +b.dataset.g); } else if (a === 'to') pickRun(D.runs.find(r => r.id === b.dataset.id), true);
   else if (a === 'shot') openShot(+b.dataset.i); else if (a === 'spot') { goTo({ x: +b.dataset.x, z: +b.dataset.z, d: Math.min(view.d, 600) }); pickPoint(+b.dataset.x, +b.dataset.z); }
 });
 
@@ -385,7 +399,7 @@ $('find-close').onclick = closeFind; $('find-q').oninput = findList; $('find-f')
 $('find-list').onclick = e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return; closeFind(); if (b.dataset.r) return pickRun(D.runs[b.dataset.r], true);
   const i = +b.dataset.i; clearPick();
-  if (b.dataset.c === 'pic') { const p = D.pics[i]; pickPlace(p); goTo({ x: p.at[0], z: p.at[1], d: 420, tilt: 30 }); } else if (b.dataset.c === 'spot') { const s = D.spots[i]; goTo({ x: s.c[0], z: s.c[1], d: 900, tilt: 28 }); } else if (b.dataset.c === 'area') { const a = D.areas[i], t = S.tilt(...a.c, 60); goTo({ x: a.c[0], z: a.c[1], d: 1100, az: t.face + 180, tilt: 32 }); } else { const l = D.lifts[i], a = l.p[0], z = l.p.at(-1); goTo({ x: (a[0] + z[0]) / 2, z: (a[1] + z[1]) / 2, d: Math.max(500, Math.hypot(a[0] - z[0], a[1] - z[1]) * 1.6), tilt: 32 }); }
+  if (b.dataset.c === 'pic') { const p = D.pics[i]; pickPlace(p, true); if (!p.gates) goTo({ x: p.at[0], z: p.at[1], d: 420, tilt: 30 }); } else if (b.dataset.c === 'spot') { const s = D.spots[i]; goTo({ x: s.c[0], z: s.c[1], d: 900, tilt: 28 }); } else if (b.dataset.c === 'area') { const a = D.areas[i], t = S.tilt(...a.c, 60); goTo({ x: a.c[0], z: a.c[1], d: 1100, az: t.face + 180, tilt: 32 }); } else { const l = D.lifts[i], a = l.p[0], z = l.p.at(-1); goTo({ x: (a[0] + z[0]) / 2, z: (a[1] + z[1]) / 2, d: Math.max(500, Math.hypot(a[0] - z[0], a[1] - z[1]) * 1.6), tilt: 32 }); }
 };
 
 /* ---------- where I am ---------- */

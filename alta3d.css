@@ -53,6 +53,19 @@ body.a3 { margin: 0; height: 100dvh; overflow: hidden; background: #bcd3ea; over
 .a3-pics { display: flex; gap: 8px; margin: 12px -14px 0; padding: 0 14px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 14px; scrollbar-width: none; }
 .a3-pics::-webkit-scrollbar { display: none; }
 .a3-pics.many .a3-pic { width: 78%; }
+.a3-to { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.a3-to button { height: 40px; display: flex; align-items: center; gap: 7px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface-3); color: var(--text); font-weight: 700; font-size: 13px; cursor: pointer; }
+.a3-to svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.a3-gates { display: grid; gap: 6px; margin-top: 10px; }
+.a3-gates div { display: flex; gap: 6px; min-width: 0; }
+.a3-gates div div { overflow-x: auto; scrollbar-width: none; margin-right: -14px; padding-right: 14px; }
+.a3-gates div div::-webkit-scrollbar { display: none; }
+.a3-gates button { height: 40px; display: flex; align-items: center; gap: 4px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--surface-3); color: var(--text); font-weight: 700; font-size: 13px; white-space: nowrap; cursor: pointer; }
+.a3-gates button { flex: none; }
+.a3-gates > div > button { width: 52px; padding: 0; justify-content: center; }
+.a3-gates > .on > button { background: #00e8be; border-color: #00e8be; color: #04231d; }
+.a3-gates svg { width: 15px; height: 15px; fill: none; stroke: var(--warn); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.a3-card.mini :is(.a3-to, .a3-gates) { display: none; }
 .a3-acts { grid-auto-columns: auto; grid-template-columns: 1fr; }
 .a3-acts button.cam { width: 60px; }
 .a3-pic { position: relative; flex: none; display: block; width: 100%; height: 160px; padding: 0; scroll-snap-align: start; border: 0; border-radius: 14px; overflow: hidden; background: #a9c3de; cursor: pointer; }

@@ -7,6 +7,8 @@ Every photo here is on Flickr or Wikimedia Commons under a license that allows r
 public domain), checked again on each run; author, license and link travel with it and show on the photo.
 A photo is only pinned where its own title, description, tags, GPS or a sign in the picture says it is.
 `runs`: shown on those runs, at the top. `at`: metres east and south, as in alta3d_pack.py.
+`gates`: gates side by side, highest first. `to`: its runs (label, run, the mapped hike up to it, a warning); `way`: the mapped lines that lead
+there from it (a leading "-": walked backwards); `pic`: which of the photos is of that gate; `tip`: how to go, from someone who skis it, or its sign. An 'own' photo is one of ours, already in the photos folder.
 Changes made: made smaller; `crop` (left, top, right, bottom, as shares) where given.
 """
 import io, json, re, sys, time, urllib.parse, urllib.request
@@ -14,6 +16,27 @@ from pathlib import Path
 from PIL import Image, ImageOps
 
 PINS = [
+    # Matt, 2026-12-27, with four photos: the gates climb the slope right of the chair at the top of Collins. The top one is a sidestep up,
+    # then along the top of the ridge past the first gates to East Greeley. The second highest has the sign "High Greeley, Gunsight" and
+    # gets you to all but Eddie's, a huge hike up and over to the east side. The low one, sign "High Traverse, High Rustler", gets all the
+    # west runs, from right after the gate: `to` lists the ones that start on the mapped High Traverse, in order.
+    # firsttracksonline.com thread 12054 (2016) also has three entrances and sends Eddie's through the highest one; slopelab.com/high-traverse-alta
+    # has a rope over a cliff band on the way to Eddie's. No map has a line from the top gate to Eddie's, only the last sidestep: none is drawn.
+    # Placed where the mapped sidestep starts beside the lift station; the view from there in 3D matches the photo
+    dict(n='Collins gates', kind='gate', at=[1846, 2983], gates=[
+        dict(n='Top', pic=2, tip='Sidestep up · stay on the ridge · pass the first gates', way=['-Yellow Trail Sidestep', 'High Notch Chute', 'East Greeley Traverse'],
+             to=[['East Greeley', 'East Greeley Traverse'], ["Eddie's", "Eddie's High Nowhere", "Eddie's Sidestep", 'Rope over a cliff band']]),
+        dict(n='2nd', pic=1, tip='Sign: High Greeley · Gunsight', way=['High Traverse', 'Upper High Traverse', '-Gunsight Sidestep'], to=[['Gunsight', 'Gunsight', 'Gunsight Sidestep']]),
+        dict(n='Low', pic=0, tip='Sign: High Traverse · High Rustler', way=['High Traverse'],
+             to=[[n, n] for n in ('High Traverse', 'Spruces', 'Race Course', 'Sunspot', 'Columbine', 'Watson Line', "Annie's", "Jake's", 'No Name', 'Santa Clause', 'Jitterbug', 'Stone Crusher', "Alf's High Rustler", 'Rustler Four')])],
+         pics=[('own', 'collins-gate-low', 'Low gate'), ('own', 'collins-gate-2nd', '2nd gate'), ('own', 'collins-ridge-gate', 'Top gate'), ('own', 'collins-gates', 'Low to top'), ('fl', 'doglotion/3327198062', 'Top of Collins')]),
+    # Matt, 2026-12-28, with a photo: at the top of the High Traverse, stay up and north for High Rustler, and for Stone Crusher (traverse right from the upper way, then drop in); Regal Chute is just past High Rustler on the same path, good trees and steep; the lower split goes into the trees,
+    # Santa Clause, Jitterbug and other faces, pretty open but steep. Placed where the mapped traverse tops out on the crest and changes sides,
+    # at the start of Santa Clause. Rustler Four starts at the end of the mapped traverse. The lower track isn't on any map: not drawn
+    dict(n='High T split', kind='split', at=[1771, 2030], gates=[
+        dict(n='High', pic=0, tip='Stay up · head north', way=['High Traverse'], to=[['Stone Crusher', 'Stone Crusher'], ["Alf's High Rustler", "Alf's High Rustler"], ['Rustler Four', 'Rustler Four'], ['Regal Chute', 'Regal Chute']]),
+        dict(n='Low', pic=0, tip='Trees · open but steep', way=[], to=[['Santa Clause', 'Santa Clause'], ['Jitterbug', 'Jitterbug']])],
+         pics=[('own', 'high-t-split', 'Low split at left')]),
     # the sign itself; then the top of Collins with the same sign at left
     dict(n='High Traverse', runs=['High Traverse'], pics=[('fl', 'cpgmattr/523905540', 'Sign', (.60, .40, 1, 1)), ('fl', 'doglotion/3327198062', 'Top of Collins')]),
     # signs on the shack at the top of Collins: Glory Hole and East Greeley up and left, Mambo right
@@ -64,6 +87,9 @@ rows = []
 for p in PINS:
     pics = []
     for src, key, cap, *crop in p['pics']:
+        if src == 'own':
+            if not (out / (key + '.jpg')).exists(): sys.exit(f'{key}.jpg is missing from {out}')
+            pics.append(dict(f=key + '.jpg', t=cap)); continue
         raw, by, lic, lu, url = (flickr if src == 'fl' else commons)(key)
         if not OK.match(lic): sys.exit(f'{key}: license is now "{lic}"')
         im = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert('RGB')
@@ -71,7 +97,7 @@ for p in PINS:
         im.thumbnail((1000, 1000), Image.LANCZOS); f = re.sub(r'\W+', '-', key.rsplit('/', 1)[-1].rsplit('.', 1)[0] if src == 'wc' else key).strip('-').lower() + '.jpg'
         im.save(out / f, quality=76, optimize=True, progressive=True)      # no EXIF kept
         pics.append(dict(f=f, t=cap, by=by, lic=lic, lu=lu, url=url))
-    rows.append({k: p[k] for k in ('n', 'runs', 'at') if k in p} | {'pics': pics}); print(p['n'], len(pics), flush=True)
+    rows.append({k: p[k] for k in ('n', 'kind', 'runs', 'at', 'gates') if k in p} | {'pics': pics}); print(p['n'], len(pics), flush=True)
 keep = {q['f'] for r in rows for q in r['pics']}
 for f in out.glob('*.jpg'):
     if f.name not in keep: f.unlink()

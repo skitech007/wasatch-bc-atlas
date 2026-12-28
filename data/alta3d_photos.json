@@ -1,5 +1,204 @@
 [
  {
+  "n": "Collins gates",
+  "kind": "gate",
+  "at": [
+   1846,
+   2983
+  ],
+  "gates": [
+   {
+    "n": "Top",
+    "pic": 2,
+    "tip": "Sidestep up · stay on the ridge · pass the first gates",
+    "way": [
+     "-Yellow Trail Sidestep",
+     "High Notch Chute",
+     "East Greeley Traverse"
+    ],
+    "to": [
+     [
+      "East Greeley",
+      "East Greeley Traverse"
+     ],
+     [
+      "Eddie's",
+      "Eddie's High Nowhere",
+      "Eddie's Sidestep",
+      "Rope over a cliff band"
+     ]
+    ]
+   },
+   {
+    "n": "2nd",
+    "pic": 1,
+    "tip": "Sign: High Greeley · Gunsight",
+    "way": [
+     "High Traverse",
+     "Upper High Traverse",
+     "-Gunsight Sidestep"
+    ],
+    "to": [
+     [
+      "Gunsight",
+      "Gunsight",
+      "Gunsight Sidestep"
+     ]
+    ]
+   },
+   {
+    "n": "Low",
+    "pic": 0,
+    "tip": "Sign: High Traverse · High Rustler",
+    "way": [
+     "High Traverse"
+    ],
+    "to": [
+     [
+      "High Traverse",
+      "High Traverse"
+     ],
+     [
+      "Spruces",
+      "Spruces"
+     ],
+     [
+      "Race Course",
+      "Race Course"
+     ],
+     [
+      "Sunspot",
+      "Sunspot"
+     ],
+     [
+      "Columbine",
+      "Columbine"
+     ],
+     [
+      "Watson Line",
+      "Watson Line"
+     ],
+     [
+      "Annie's",
+      "Annie's"
+     ],
+     [
+      "Jake's",
+      "Jake's"
+     ],
+     [
+      "No Name",
+      "No Name"
+     ],
+     [
+      "Santa Clause",
+      "Santa Clause"
+     ],
+     [
+      "Jitterbug",
+      "Jitterbug"
+     ],
+     [
+      "Stone Crusher",
+      "Stone Crusher"
+     ],
+     [
+      "Alf's High Rustler",
+      "Alf's High Rustler"
+     ],
+     [
+      "Rustler Four",
+      "Rustler Four"
+     ]
+    ]
+   }
+  ],
+  "pics": [
+   {
+    "f": "collins-gate-low.jpg",
+    "t": "Low gate"
+   },
+   {
+    "f": "collins-gate-2nd.jpg",
+    "t": "2nd gate"
+   },
+   {
+    "f": "collins-ridge-gate.jpg",
+    "t": "Top gate"
+   },
+   {
+    "f": "collins-gates.jpg",
+    "t": "Low to top"
+   },
+   {
+    "f": "doglotion-3327198062.jpg",
+    "t": "Top of Collins",
+    "by": "Andre Charland",
+    "lic": "CC BY 2.0",
+    "lu": "https://creativecommons.org/licenses/by/2.0/",
+    "url": "https://www.flickr.com/photos/doglotion/3327198062/"
+   }
+  ]
+ },
+ {
+  "n": "High T split",
+  "kind": "split",
+  "at": [
+   1771,
+   2030
+  ],
+  "gates": [
+   {
+    "n": "High",
+    "pic": 0,
+    "tip": "Stay up · head north",
+    "way": [
+     "High Traverse"
+    ],
+    "to": [
+     [
+      "Stone Crusher",
+      "Stone Crusher"
+     ],
+     [
+      "Alf's High Rustler",
+      "Alf's High Rustler"
+     ],
+     [
+      "Rustler Four",
+      "Rustler Four"
+     ],
+     [
+      "Regal Chute",
+      "Regal Chute"
+     ]
+    ]
+   },
+   {
+    "n": "Low",
+    "pic": 0,
+    "tip": "Trees · open but steep",
+    "way": [],
+    "to": [
+     [
+      "Santa Clause",
+      "Santa Clause"
+     ],
+     [
+      "Jitterbug",
+      "Jitterbug"
+     ]
+    ]
+   }
+  ],
+  "pics": [
+   {
+    "f": "high-t-split.jpg",
+    "t": "Low split at left"
+   }
+  ]
+ },
+ {
   "n": "High Traverse",
   "runs": [
    "High Traverse"
