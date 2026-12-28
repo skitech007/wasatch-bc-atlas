@@ -2,3 +2,7 @@ numpy
 pillow
 scikit-image
 numba
+scipy
+rasterio
+pyproj
+laspy[lazrs]

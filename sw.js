@@ -7,7 +7,7 @@
 // this tour's map") at home still draws with no signal on the skin track. The app's own terrain-class
 // tiles (/tiles/) go in a third, kept across deploys too (in the shell cache a deploy wiped them):
 // bump TERRAIN when tools/terrain_wasatch.py rebuilds them, so phones drop the old ones.
-const CACHE = 'atlas-shell-v32';
+const CACHE = 'atlas-shell-v33';
 const TILES = 'atlas-tiles-v1';
 const TERRAIN = 'atlas-terrain-v1';
 const TILE_MAX = 12000;          // entries kept; the oldest go first past this
@@ -15,11 +15,12 @@ const SHELL = [
   './', 'index.html', 'home.css', 'backcountry.html', 'backcountry.css', 'app.css', 'app.js', 'dem.js', 'tile-worker.js',
   'risk.js', 'avalanche.js', 'forecast.html', 'forecast.css', 'forecast.js', 'forecast-data.js', 'snow.js',
   'snowbars.js', 'alerts.js', 'theme.js', 'resorts.html', 'resorts.css', 'resorts.js', 'data/resorts.json',
+  'alta3d.html', 'alta3d.css', 'alta3d.js', 'alta3d-gl.js', 'alta3d-load.js', 'alta3d',
   'resorts', 'forecast', 'backcountry', 'scorecard',   // the short addresses the links use
   'scorecard.html', 'scorecard.js', 'badge.svg', 'alta-mountain.svg', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png',
   'data/alta_calibration.json', 'data/snowbird_calibration.json', 'data/brighton_calibration.json', 'data/solitude_calibration.json', 'data/palisades_calibration.json',
   'data/avalanche_paths.geojson', 'data/uac_zones.geojson', 'data/uac_routes.json',
-  'data/tours.geojson', 'data/nhd_streams.geojson', 'lib/maplibre-gl-5.24.0.js', 'lib/maplibre-gl-5.24.0.css',
+  'data/tours.geojson', 'data/nhd_streams.geojson', 'data/alta3d_photos.json', 'lib/maplibre-gl-5.24.0.js', 'lib/maplibre-gl-5.24.0.css',
 ];
 const isTile = u => u.hostname === 'basemap.nationalmap.gov' || u.hostname === 'demotiles.maplibre.org'
   || (u.hostname === 's3.amazonaws.com' && u.pathname.startsWith('/elevation-tiles-prod/'))

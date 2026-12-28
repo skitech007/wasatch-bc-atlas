@@ -391,6 +391,7 @@ function renderHeader() {
     : R.opening ? '' : '<span class="pill">Opening TBA</span>';
   renderCams();
   document.querySelector('.tabs [data-tab="map"]').hidden = !R.trailMap;
+  $('tm-3d').hidden = !R.trailMap?.view3d;
   if (R.trailMap) { $('tm-pdf').href = R.trailMap.pdf; $('tm-pdf').innerHTML = ICON.external; Object.assign($('tm-img'), { alt: `${R.name} trail map`, width: R.trailMap.w, height: R.trailMap.h }); }
   if (location.hash === '#map') showTab('map');
 }

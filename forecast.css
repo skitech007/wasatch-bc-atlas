@@ -223,6 +223,10 @@ html.lb-open, html.lb-open body { overflow: hidden; }
 .tm-scroll { position: relative; height: calc(100dvh - var(--topbar-h, calc(env(safe-area-inset-top) + 61px)) - 47px - var(--nav-space) - 28px); min-height: 320px; overflow: hidden; border-radius: var(--r-lg); border: 1px solid var(--line); background: #0e1724; touch-action: none; overscroll-behavior: contain; cursor: grab; }
 .tm-scroll:active { cursor: grabbing; }
 .tm-scroll img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; will-change: transform; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; pointer-events: none; }
+.tm-3d { position: absolute; z-index: 2; top: 10px; left: 50%; transform: translateX(-50%); display: flex; padding: 4px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line-strong); box-shadow: var(--shadow); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.tm-3d[hidden] { display: none; }
+.tm-3d > * { min-width: 64px; height: 38px; display: grid; place-items: center; border-radius: 10px; color: var(--text); font-weight: 700; font-size: 14px; text-decoration: none; }
+.tm-3d b { background: var(--accent); color: var(--accent-ink); }
 .tm-bar { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 8px; }
 .tm-bar .icon-btn { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(5, 8, 13, 0.72); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
 .tm-bar .icon-btn svg { width: 20px; height: 20px; }

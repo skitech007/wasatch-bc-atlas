@@ -23,7 +23,7 @@
       "opening": "2026-11-20",
       "site": "https://www.alta.com", "logo": "logos/alta.png",
       "instagram": "https://www.instagram.com/udotcottonwoods/",
-      "trailMap": { "img": "https://res.cloudinary.com/altaskiarea/image/upload/f_auto,q_11/v1793054037/resources/Maps/AltaSkiArea_TrailMap_2026-27.jpg", "pdf": "https://res.cloudinary.com/altaskiarea/image/upload/v1793054038/resources/Maps/26_27_Alta_Trailmap_WEB.pdf", "w": 2100, "h": 1291 },
+      "trailMap": { "img": "https://res.cloudinary.com/altaskiarea/image/upload/f_auto,q_11/v1793054037/resources/Maps/AltaSkiArea_TrailMap_2026-27.jpg", "pdf": "https://res.cloudinary.com/altaskiarea/image/upload/v1793054038/resources/Maps/26_27_Alta_Trailmap_WEB.pdf", "w": 2100, "h": 1291, "view3d": true },
       "video": { "channel": "UCb8JPkld8YoOd2n6qAZ2aoQ", "name": "Chris Tomer", "url": "https://www.youtube.com/@TheChristomer" },
       "cams": { "page": "https://www.alta.com/weather", "youtube": [], "images": [
         { "name": "Snow Stake", "src": "https://alta-webcams.sfo3.cdn.digitaloceanspaces.com/Collins_Snow_Stake.jpg" },

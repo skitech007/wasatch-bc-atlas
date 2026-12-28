@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+  <meta name="theme-color" content="#05080d">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Alta 3D · Wasatch BC Atlas</title>
+  <style>@view-transition{navigation:auto}</style>
+  <script src="theme.js"></script>
+  <link rel="icon" href="badge.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="logos/app-icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="alta3d.css">
+</head>
+<body class="a3 full" data-sec="resorts">
+  <canvas id="gl" tabindex="0" aria-label="Alta in 3D"></canvas>
+  <div id="labels" class="labels" aria-hidden="true"></div>
+
+  <header class="a3-top">
+    <a href="forecast?r=alta#map" class="a3-btn" data-up aria-label="Back"><i data-icon="back"></i></a>
+    <div class="a3-seg" role="group" aria-label="Map"><a href="forecast?r=alta#map">Map</a><b aria-current="page">3D</b></div>
+    <button class="a3-btn" id="find-btn" aria-label="Find a run"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
+  </header>
+
+  <div class="a3-side">
+    <button class="a3-btn" id="north" aria-label="North up"><svg viewBox="0 0 24 24" aria-hidden="true"><g id="needle"><path d="M12 3l3.6 9H8.4z" fill="#ff4a3d" stroke="none"/><path d="M12 21l3.6-9H8.4z" fill="currentColor" stroke="none" opacity=".75"/></g></svg></button>
+    <button class="a3-btn" id="tilt" aria-label="Look straight down">2D</button>
+    <button class="a3-btn" id="me" aria-label="Where I am" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 3.5L3 10.8l7.6 2.6 2.6 7.6z"/></svg></button>
+  </div>
+
+  <div class="a3-bottom">
+    <section id="card" class="a3-card" hidden></section>
+    <nav id="chips" class="a3-chips" aria-label="Layers"></nav>
+  </div>
+
+  <section id="find" class="a3-find" role="dialog" aria-modal="true" aria-label="Find a run" hidden>
+    <header><input id="find-q" type="search" placeholder="Run, lift or peak" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><button class="a3-btn" id="find-close" aria-label="Close"><i data-icon="close"></i></button></header>
+    <div class="a3-chips" id="find-f"></div>
+    <div id="find-list" class="find-list"></div>
+  </section>
+
+  <div id="shot" class="a3-shot" role="dialog" aria-modal="true" aria-label="Photo" hidden><img alt=""><span></span><button class="del" id="shot-del" hidden>Delete</button><button class="a3-btn" aria-label="Close"><i data-icon="close"></i></button></div>
+  <input type="file" id="snap" accept="image/*" hidden>
+
+  <div id="load" class="a3-load"><svg viewBox="0 0 120 60" aria-hidden="true"><path d="M4 56L38 12l16 20 12-15 50 39z"/><path d="M27 26l11-14 10 13-6 5-5-5-5 5z" class="cap"/></svg><div class="bar"><i id="load-bar"></i></div></div>
+  <a id="credits" class="a3-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>
+
+  <script src="alta3d-gl.js"></script>
+  <script src="alta3d.js"></script>
+</body>
+</html>
