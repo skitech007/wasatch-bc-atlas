@@ -63,7 +63,7 @@ body.a3 { margin: 0; height: 100dvh; overflow: hidden; background: #bcd3ea; over
 .a3-gates button { height: 40px; display: flex; align-items: center; gap: 4px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--surface-3); color: var(--text); font-weight: 700; font-size: 13px; white-space: nowrap; cursor: pointer; }
 .a3-gates button { flex: none; }
 .a3-gates > div > button { width: 52px; padding: 0; justify-content: center; }
-.a3-gates > .on > button { background: #00e8be; border-color: #00e8be; color: #04231d; }
+.a3-gates > .on > button, .a3-gates [data-a="to"][aria-pressed="true"] { background: #00e8be; border-color: #00e8be; color: #04231d; }
 .a3-gates svg { width: 15px; height: 15px; fill: none; stroke: var(--warn); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .a3-card.mini :is(.a3-to, .a3-gates) { display: none; }
 .a3-acts { grid-auto-columns: auto; grid-template-columns: 1fr; }

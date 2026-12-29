@@ -177,7 +177,7 @@ function buildLabels() {
     if (r.n) r.label = mk(`run d${r.d}${r.off ? ' off' : ''}`, r.n, { at: [k(.5), k(.3), k(.72)], pr: 300 + Math.min(200, r.len / 25) + (r.off ? 60 : 0), max: 2100 + Math.min(2600, r.len * .8), run: r });
     const real = picsOf(r.id).length; if (r.n && (r.d > 1 || r.off || r.t || real)) pin(k(0), real, { run: r });
   });
-  for (const p of D.pics) if (p.at) pin(spot(...p.at, 3), true, { place: p });
+  for (const p of D.pics) if (p.at) pin(spot(...p.at, 3), true, { place: p, ...(p.gates && { pr: 760 }) });
   for (const p of here) pin(spot(...p.at, 3), true, { place: p });
   for (const [x, z, ft] of D.cliffs) mk('cliff', `${ft} ft`, { at: [spot(x, z, 1.5)], pr: 120 + Math.min(120, ft), max: 260 + Math.min(1100, ft * 7), cliff: true, w: 40, h: 16 });
 }
@@ -293,10 +293,16 @@ function pickRun(r, fly = true, photo = false) {
 let atGate = null;
 function pickPlace(p, fly = false, g = p.gates ? p.gates.length - 1 : 0) {
   stopFly(); mini(false); picked = null; S.pick = null; S.setLines('way', []); follow(false); tapPt = null; snapFor = p.id ? { at: p.at } : { id: p.n }; shown = p.id ? [p] : picsOf(p.n);
-  atGate = p; const gate = p.gates?.[g]; if (gate) shown = [...shown.filter(q => !p.pics.includes(q)), p.pics[gate.pic], ...p.pics.filter((_, i) => i !== gate.pic)]; const way = gate && wayIn(p, gate.way); if (way) { S.setLines('way', [{ p: way, c: [0, 232, 190], w: 46, step: 6, up: 1.4 }]); const a = way[0], b = way.at(-1); if (fly) goTo({ x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, d: Math.hypot(b[0] - a[0], b[1] - a[1]) * (W < H ? 2 : 1.5), az: Math.atan2(b[0] - a[0], -(b[1] - a[1])) / RAD, tilt: 42 }); } else if (gate && fly) goTo({ x: p.at[0], z: p.at[1] - 40, d: 260, az: 350, tilt: 40 });
+  atGate = p; const gate = p.gates?.[g]; if (gate) shown = [...shown.filter(q => !p.pics.includes(q)), p.pics[gate.pic], ...p.pics.filter((_, i) => i !== gate.pic)]; const way = gate && wayIn(p, gate.way); if (way) { S.setLines('way', [{ p: way, c: [0, 232, 190], w: 46, step: 6, up: 1.4 }]); const a = way[0], b = way.at(-1); if (fly) goTo({ x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, d: Math.hypot(b[0] - a[0], b[1] - a[1]) * (W < H ? 2 : 1.5), az: Math.atan2(b[0] - a[0], -(b[1] - a[1])) / RAD, tilt: 42 }); } else if (p.look && fly) { const [x, z, d, az, tilt] = p.look; goTo({ x, z, d: d * (W < H ? 1.35 : 1), az, tilt }); }
   const c = $('card'); c.innerHTML = head(p.n || 'My photo', gate?.tip || `${num((S.y(...p.at) + A3.Z0) * FT)} ft`) + strip(shown)
-    + (gate ? `<div class="a3-gates">${p.gates.map((q, i) => `<div${i === g ? ' class="on"' : ''}><button data-a="gate" data-g="${i}" aria-pressed="${i === g}">${esc(q.n)}</button><div>${q.to.map(t => `<button data-a="to" data-id="${esc(t[1])}">${esc(t[0])}${t[2] ? I.up : ''}</button>`).join('')}</div></div>`).join('')}</div>` : '')
+    + (gate ? `<div class="a3-gates">${p.gates.map((q, i) => `<div${i === g ? ' class="on"' : ''}>${p.gates.length > 1 ? `<button data-a="gate" data-g="${i}" aria-pressed="${i === g}">${esc(q.n)}</button>` : ''}<div>${q.to.map(t => `<button data-a="to" data-id="${esc(t[1])}">${esc(t[0])}${t[2] ? I.up : ''}</button>`).join('')}</div></div>`).join('')}</div>` : '') + (gate?.warn ? `<div class="a3-alert">${I.warn}${esc(gate.warn)}</div>` : '')
     + `<div class="a3-acts">${way ? `<button class="go" data-a="flyway">${I.fly}Fly it</button>` : `<button class="go" data-a="spot" data-x="${p.at[0]}" data-z="${p.at[1]}">Way down</button>`}<button class="cam" data-a="snap" aria-label="Add a photo">${I.cam}</button></div>`; c.hidden = false; layout(); moveLabels(); touch();
+}
+// an area: its edge, and the gate or hike that leads there
+function showArea(a) {
+  const p = D.pics.find(p => p.gates?.some(g => g.to.some(t => t[1] === a.n))); if (p) pickPlace(p, false, p.gates.findIndex(g => g.to.some(t => t[1] === a.n))); else clearPick();
+  S.setLines('way', [{ p: [...a.p, a.p[0]], c: [0, 232, 190], w: 40, up: 1.4 }]); for (const b of document.querySelectorAll('#card [data-a="to"]')) b.setAttribute('aria-pressed', b.dataset.id === a.n);
+  const X = a.p.map(q => q[0]), Z = a.p.map(q => q[1]), t = S.tilt(...a.c, 60); goTo({ x: (Math.min(...X) + Math.max(...X)) / 2, z: (Math.min(...Z) + Math.max(...Z)) / 2, d: Math.max(500, Math.hypot(Math.max(...X) - Math.min(...X), Math.max(...Z) - Math.min(...Z)) * (W < H ? 2.1 : 1.4)), az: t.face + 180, tilt: 36 });
 }
 function frameRun(r) {
   const P = r.pts; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of P) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]); }
@@ -330,7 +336,7 @@ $('card').addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b) { if (!flying) mini(false); return; } const a = b.dataset.a;
   if (a === 'close') clearPick(); else if (a === 'fly') flyLine(isHike(picked.id) ? [...picked.pts].reverse() : picked.pts, b); else if (a === 'flyway') { const l = S.lines.way?.list[0]; if (l) flyLine(l.pts, b); }
   else if (a === 'eye') { stopFly(); mini(true); goTo(entrance(picked), 1500); } else if (a === 'snap') $('snap').click();
-  else if (a === 'gate') { pickPlace(D.pics[b.dataset.p] || atGate, true, +b.dataset.g); } else if (a === 'to') pickRun(D.runs.find(r => r.id === b.dataset.id), true);
+  else if (a === 'gate') { pickPlace(D.pics[b.dataset.p] || atGate, true, +b.dataset.g); } else if (a === 'to') { const r = D.runs.find(r => r.id === b.dataset.id); if (r) pickRun(r, true); else showArea(D.areas.find(q => q.n === b.dataset.id)); }
   else if (a === 'shot') openShot(+b.dataset.i); else if (a === 'spot') { goTo({ x: +b.dataset.x, z: +b.dataset.z, d: Math.min(view.d, 600) }); pickPoint(+b.dataset.x, +b.dataset.z); }
 });
 
@@ -399,7 +405,7 @@ $('find-close').onclick = closeFind; $('find-q').oninput = findList; $('find-f')
 $('find-list').onclick = e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return; closeFind(); if (b.dataset.r) return pickRun(D.runs[b.dataset.r], true);
   const i = +b.dataset.i; clearPick();
-  if (b.dataset.c === 'pic') { const p = D.pics[i]; pickPlace(p, true); if (!p.gates) goTo({ x: p.at[0], z: p.at[1], d: 420, tilt: 30 }); } else if (b.dataset.c === 'spot') { const s = D.spots[i]; goTo({ x: s.c[0], z: s.c[1], d: 900, tilt: 28 }); } else if (b.dataset.c === 'area') { const a = D.areas[i], t = S.tilt(...a.c, 60); goTo({ x: a.c[0], z: a.c[1], d: 1100, az: t.face + 180, tilt: 32 }); } else { const l = D.lifts[i], a = l.p[0], z = l.p.at(-1); goTo({ x: (a[0] + z[0]) / 2, z: (a[1] + z[1]) / 2, d: Math.max(500, Math.hypot(a[0] - z[0], a[1] - z[1]) * 1.6), tilt: 32 }); }
+  if (b.dataset.c === 'pic') { const p = D.pics[i]; pickPlace(p, true); if (!p.gates) goTo({ x: p.at[0], z: p.at[1], d: 420, tilt: 30 }); } else if (b.dataset.c === 'spot') { const s = D.spots[i]; goTo({ x: s.c[0], z: s.c[1], d: 900, tilt: 28 }); } else if (b.dataset.c === 'area') showArea(D.areas[i]); else { const l = D.lifts[i], a = l.p[0], z = l.p.at(-1); goTo({ x: (a[0] + z[0]) / 2, z: (a[1] + z[1]) / 2, d: Math.max(500, Math.hypot(a[0] - z[0], a[1] - z[1]) * 1.6), tilt: 32 }); }
 };
 
 /* ---------- where I am ---------- */

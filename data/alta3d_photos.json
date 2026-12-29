@@ -147,6 +147,13 @@
    1771,
    2030
   ],
+  "look": [
+   1771,
+   1990,
+   260,
+   350,
+   40
+  ],
   "gates": [
    {
     "n": "High",
@@ -195,6 +202,50 @@
    {
     "f": "high-t-split.jpg",
     "t": "Low split at left"
+   }
+  ]
+ },
+ {
+  "n": "Castle hike",
+  "kind": "hike",
+  "at": [
+   2150,
+   3588
+  ],
+  "look": [
+   2250,
+   3520,
+   740,
+   98,
+   46
+  ],
+  "gates": [
+   {
+    "n": "Castle",
+    "pic": 0,
+    "tip": "Left off the Sugarloaf chair",
+    "warn": "Cliffs below, up to 150 ft",
+    "way": [],
+    "to": [
+     [
+      "Devil's Castle",
+      "Devil's Castle"
+     ],
+     [
+      "Castle Apron",
+      "Castle Apron"
+     ]
+    ]
+   }
+  ],
+  "pics": [
+   {
+    "f": "castle-hike.jpg",
+    "t": "Gate"
+   },
+   {
+    "f": "castle-hike-lift.jpg",
+    "t": "From the lift"
    }
   ]
  },
